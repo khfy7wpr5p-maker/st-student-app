@@ -1,3 +1,4 @@
+import { attachMeters } from "./musicXmlMeter.js";
 import { applyExpressions, directionExpression, noteExpression } from './musicXmlDynamics.js';
 import {
   MAX_PLAYBACK_MEASURES,
@@ -603,7 +604,7 @@ export function compileApproximateMusicXmlPlayback(
   });
 
   try {
-    return assertPlaybackPlan(
+    const plan = assertPlaybackPlan(
       {
         schemaVersion: 1,
         quality: PLAYBACK_QUALITIES.APPROXIMATE,
@@ -618,6 +619,7 @@ export function compileApproximateMusicXmlPlayback(
         allowedQuality: PLAYBACK_QUALITIES.APPROXIMATE,
       },
     );
+    return attachMeters(plan, parts);
   } catch {
     return null;
   }

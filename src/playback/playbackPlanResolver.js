@@ -1,3 +1,4 @@
+import { copyMeters } from "./musicXmlMeter.js";
 import { enrichTrustedExpression } from './musicXmlDynamics.js';
 import {
   PLAYBACK_QUALITIES,
@@ -97,9 +98,13 @@ export function createPlaybackPlanResolver({
           }
         }
 
-        if (timingProvenance !== null && /(?:dynamics|<[^>]*\b(?:pp|p|mp|mf|f|ff)\b)/.test(timingProvenance.musicXml)) {
+        if (timingProvenance !== null) {
           try {
-            plan = assertPlaybackPlan(enrichTrustedExpression(plan, approximateCompiler(pkg)), { packageId, allowedQuality: PLAYBACK_QUALITIES.FULL });
+            const source = approximateCompiler(pkg);
+            if (/(?:dynamics|<[^>]*\b(?:pp|p|mp|mf|f|ff)\b)/.test(timingProvenance.musicXml)) {
+              plan = assertPlaybackPlan(enrichTrustedExpression(plan, source), { packageId, allowedQuality: PLAYBACK_QUALITIES.FULL });
+            }
+            copyMeters(source, plan);
           } catch { /* Expression enrichment must never displace trusted timing. */ }
         }
 
@@ -133,6 +138,7 @@ export function createPlaybackPlanResolver({
       return null;
     }
 
+    copyMeters(approximate, plan);
     return Object.freeze({
       plan,
       timingProvenance: exactScoreProvenance(pkg),

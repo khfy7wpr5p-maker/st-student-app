@@ -80,6 +80,8 @@ const SHELL_ASSETS = Object.freeze([
   "./vendor/st-violin-learning/src/followSnapshot.js",
   "./vendor/st-violin-learning/src/index.js",
   "./src/playback/playbackPlan.js",
+  "./src/playback/musicXmlMeter.js",
+  "./src/playback/countInPlan.js",
   "./src/playback/musicXmlPlaybackDom.js",
   "./src/playback/musicXmlApproximatePlayback.js",
   "./src/playback/playbackPlanResolver.js",
