@@ -161,6 +161,8 @@ export function mountStudentApp({
   scoreFollowCoordinator = null,
   violinFollowCoordinator = null,
   connectivityPort = null,
+  countIn = null,
+  playbackPort = null,
 }) {
   if (
     root === null ||
@@ -206,6 +208,7 @@ export function mountStudentApp({
       presentationKey !== lastPresentationKey
     ) {
       piecePresentation.captureScroll();
+      violinDock.captureScroll();
       const samePresentation = presentationKey === lastPresentationKey;
       const focusIdentity = samePresentation ? focusedActionIdentity(root) : null;
       const oldInput = samePresentation && state.screen === STUDENT_APP_SCREENS.WORK_REQUEST
@@ -272,6 +275,7 @@ export function mountStudentApp({
       domGeneration += 1;
       piecePresentation.synchronize(state);
     }
+    countIn?.synchronize(controller, playbackPort);
     return Object.freeze({
       state,
       generation: domGeneration,
@@ -892,6 +896,11 @@ export function mountStudentApp({
   }
 
   function onInput(event) {
+    if (countIn && event.target?.matches?.("[data-count-bars]")) {
+      countIn.select(event.target.value);
+      countIn.synchronize(controller, playbackPort);
+      return;
+    }
     if (event.target?.matches?.("[data-work-request-title]") && root.contains(event.target)) {
       controller.setWorkRequestDraft?.(event.target.value);
     }

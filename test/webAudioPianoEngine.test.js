@@ -786,3 +786,132 @@ test("position listener exceptions cannot break playback scheduling", async () =
   assert.doesNotThrow(() => clock.tick());
   assert.equal(clock.activeCount, 1);
 });
+
+function countingEngine(scoreAudioVoice = null) {
+  const context = makeAudioContext();
+  const clock = makeClock();
+  const clicks = [], frames = [], positions = [];
+  context.createOscillator = () => {
+    const oscillator = { frequency: {}, connect() {}, start(at) { this.at = at; }, stop(at) { this.end = at; } };
+    clicks.push(oscillator);
+    return oscillator;
+  };
+  const engine = createWebAudioPianoEngine({
+    audioContextFactory: () => context, sampleBank: makeSampleBank(), clock, scoreAudioVoice,
+    countInBars: () => 2, onCountIn: frame => frames.push(frame),
+  });
+  engine.subscribePosition(p => positions.push(p));
+  return {engine,context,clock,clicks,frames,positions,play:{plan:makePlan(),tempoBpm:120}};
+}
+
+test("neutral preparation gates follow, pre-schedules downbeat, and skips resume", async () => {
+  const {engine,context,clock,clicks,frames,positions,play} = countingEngine();
+  await engine.play(play);
+  await engine.play(play);
+  assert.equal(clicks.length,3);
+  const entry = clicks[0].at + 3;
+  assert.deepEqual(context.sources.map(source => source.starts), [[[entry]]]);
+  context.currentTime = entry - .15;
+  clock.tick();
+  assert.equal(context.sources[0].starts[0][0],entry);
+  assert.equal(positions.length,0);
+  context.currentTime = entry + .1;
+  clock.tick();
+  assert.equal(positions.at(-1).playing,true);
+  assert.equal(frames.at(-1),null);
+  engine.pause();
+  await engine.play(play);
+  assert.equal(clicks.length,3);
+  await engine.restart();
+  assert.equal(clicks.length,6);
+});
+
+test("repeat preserves preparation, tempo replaces it, cancellation silences future sources", async () => {
+  const {engine,context,clock,clicks,frames,play} = countingEngine();
+  await engine.play(play);
+  engine.setMeasureRepeatEnabled(true);
+  assert.equal(clicks.length,3);
+  assert.equal(context.sources.length,1);
+  context.currentTime=.2;
+  engine.setTempo(80);
+  assert.equal(clicks.length,6);
+  assert.equal(clicks[2].end,.2);
+  assert.equal(context.sources[0].stops.at(-1)[0], .2);
+  engine.pause();
+  assert.equal(clock.activeCount,0);
+  assert.equal(frames.at(-1),null);
+  assert.equal(clicks[5].end,.2);
+  assert.equal(context.sources[1].stops.at(-1)[0], .2);
+  await engine.play(play);
+  assert.equal(clicks.length,9);
+  engine.dispose();
+  assert.equal(clicks[8].end,.2);
+  assert.equal(context.sources[2].stops.at(-1)[0], .2);
+});
+
+test("cancel a queued downbeat, then start a fresh preparation without a stale note", async () => {
+  const {engine,context,clock,clicks,play} = countingEngine();
+  await engine.play(play);
+  context.currentTime = clicks[0].at + 2.9;
+  clock.tick();
+  assert.equal(context.sources.length,1);
+  engine.pause();
+  assert.equal(context.sources[0].stops.at(-1)[0],context.currentTime);
+  await engine.play(play);
+  assert.equal(clicks.length,6);
+  assert.equal(context.sources.length,2);
+  assert.equal(context.sources[1].starts[0][0], clicks[3].at + 3);
+  await engine.playRange({...play,startBeat:0,endBeat:4});
+  assert.equal(clicks[5].end,context.currentTime);
+  assert.equal(context.sources[1].stops.at(-1)[0], context.currentTime);
+  assert.equal(context.sources.length,3);
+});
+
+test("a 350 ms scheduler stall across entry cannot skip or duplicate the first chord", async () => {
+  const {engine,context,clock,clicks,play} = countingEngine();
+  const [first, ...rest] = play.plan.notes;
+  const notes = [first, {...first, midi: 64, partId: "P2"}, ...rest];
+  await engine.play({...play, plan: {...play.plan, notes}});
+  const entry = clicks[0].at + 3;
+  context.currentTime = entry - .30;
+  clock.tick();
+  context.currentTime = entry + .05;
+  clock.tick();
+  clock.tick();
+  assert.deepEqual(context.sources.map(source => source.starts), [[[entry]], [[entry]]]);
+});
+
+test("the first rest is preserved and a later measure is not armed during count-in", async () => {
+  const {engine,context,clicks,play} = countingEngine();
+  const notes = play.plan.notes.slice(1);
+  await engine.play({...play, plan: {...play.plan, notes}});
+  assert.deepEqual(context.sources.map(source => source.starts), [[[clicks[0].at + 4]]]);
+  engine.pause();
+  await engine.play({...play, plan: {...play.plan, notes: notes.slice(1)}});
+  engine.setMeasureRepeatEnabled(true);
+  assert.equal(context.sources.length, 1);
+  engine.dispose();
+});
+
+test("piano and violin share one count-in and one entry despite a late first timer", async () => {
+  const calls = [];
+  const {engine,context,clock,clicks,play} = countingEngine({
+    isSupported: () => true,
+    prepare: async () => true,
+    scheduleNote: note => calls.push([note.instrumentId, note.startTimeSeconds]),
+    stopAll() {},
+  });
+  const first = play.plan.notes[0];
+  await engine.play({
+    ...play,
+    playbackInstrument: "GRAND_PIANO",
+    partInstruments: {P1: "GRAND_PIANO", P2: "VIOLIN"},
+    plan: {...play.plan, notes: [first, {...first, partId: "P2", midi: 67}]},
+  });
+  assert.equal(clicks.length, 3);
+  const entry = clicks[0].at + 3;
+  context.currentTime = entry + .05;
+  clock.tick();
+  assert.deepEqual(calls, [["GRAND_PIANO", entry], ["VIOLIN", entry]]);
+  engine.dispose();
+});

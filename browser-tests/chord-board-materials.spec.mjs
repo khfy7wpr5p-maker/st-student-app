@@ -160,7 +160,7 @@ test('a fresh document reopens cached chord materials when the origin is unavail
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const cachedPaths = await page.evaluate(async () => {
-      const shell = await caches.open('st-student-shell-v51');
+      const shell = await caches.open('st-student-shell-v52');
       return (await shell.keys()).map(request => new URL(request.url).pathname);
     });
     // WebKit's network emulation also disables its service worker. As in the
@@ -182,7 +182,7 @@ test('a fresh document reopens cached chord materials when the origin is unavail
       return { networkBlocked, caches: await caches.keys(), material: getComputedStyle(document.querySelector('.finger-mark')).fill };
     }, state('standalone', true));
     assert.equal(result.networkBlocked, true);
-    assert.ok(result.caches.includes('st-student-shell-v51'));
+    assert.ok(result.caches.includes('st-student-shell-v52'));
     assert.match(result.material, /url\(/);
     assert.deepEqual(await reopened.locator('.fret-number').allTextContents(), ['5', '6', '7', '8', '9']);
     assert.equal(await reopened.locator('.string-winding').count(), 3);

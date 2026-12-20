@@ -1,3 +1,6 @@
+import { countInPlan } from "./countInPlan.js";
+import { scheduleCountIn } from "./countInAudio.js";
+
 const LOOKAHEAD_MS = 50;
 const SCHEDULE_AHEAD_SECONDS = 0.25;
 export const MIN_TEMPO_BPM = 20;
@@ -132,12 +135,16 @@ export function createWebAudioPianoEngine({
   sampleBank,
   scoreAudioVoice = null,
   clock = globalThis,
+  countInBars = () => 0,
+  onCountIn = () => {},
 } = {}) {
   let context = null;
   let masterGain = null;
   let currentPlan = null;
   let selectedTempoBpm = null;
   let playing = false;
+  let preparation = null;
+  let needsCountIn = true;
   let pausedBeat = 0;
   let anchorBeat = 0;
   let anchorTime = 0;
@@ -211,6 +218,8 @@ export function createWebAudioPianoEngine({
   }
 
   function stopSources() {
+    preparation?.cancel();
+    preparation = null;
     schedulingEpoch += 1;
     try {
       scoreAudioVoice?.stopAll?.();
@@ -495,6 +504,10 @@ export function createWebAudioPianoEngine({
 
     const now = context.currentTime;
     const horizon = now + SCHEDULE_AHEAD_SECONDS;
+    if (preparation) {
+      if (!preparation.update(now)) preparation = null;
+      else if (anchorTime > horizon) return;
+    }
     let beat = currentBeatSnapshot();
 
     if (
@@ -558,7 +571,7 @@ export function createWebAudioPianoEngine({
       scheduleNote(note, index, now);
     }
 
-    publishPosition();
+    if (!preparation) publishPosition();
   }
 
   function ensureScheduler() {
@@ -570,12 +583,34 @@ export function createWebAudioPianoEngine({
     }
   }
 
-  function startAt(beat) {
+  function scheduleEntry() {
+    // Arm the first chord with the clicks, before a delayed timer can miss it.
+    // Stay in the entry measure so enabling repeat cannot leak the next bar.
+    const index = containingMeasureIndex(anchorBeat);
+    const measure = currentPlan.measures?.find(item => item.index === index);
+    const notes = currentPlan.notes;
+    const first = notes.findIndex(note => note.startBeat >= anchorBeat);
+    if (first < 0) return;
+    const onset = notes[first].startBeat;
+    if (measure && onset >= measure.endBeat) return;
+    const now = context.currentTime;
+    for (let i = first; i < notes.length && notes[i].startBeat === onset; i++) {
+      scheduleNote(notes[i], i, now);
+    }
+  }
+
+  function startAt(beat, withCountIn = false) {
     anchorBeat = Math.max(0, beat);
     pausedBeat = anchorBeat;
-    anchorTime = context.currentTime;
+    const bpm = tempoAtBeat(currentPlan, anchorBeat) * selectedTempoBpm / currentPlan.referenceTempoBpm;
+    const lead = withCountIn
+      ? countInPlan(currentPlan, containingMeasureIndex(anchorBeat), countInBars(), bpm)
+      : null;
+    preparation = lead ? scheduleCountIn(context, lead, onCountIn) : null;
+    anchorTime = preparation?.entry ?? context.currentTime;
     playing = true;
     scheduled = new Set();
+    if (preparation) scheduleEntry();
     scheduleWindow();
     ensureScheduler();
   }
@@ -685,6 +720,7 @@ export function createWebAudioPianoEngine({
         currentPartInstruments = partInstruments;
         currentSourceRevisionId = sourceRevisionId;
         pausedBeat = 0;
+        needsCountIn = true;
         repeatMeasureIndex = null;
         activeRange = null;
       } else if (playing) {
@@ -695,7 +731,8 @@ export function createWebAudioPianoEngine({
       }
 
       selectedTempoBpm = tempoBpm;
-      startAt(pausedBeat);
+      startAt(pausedBeat, needsCountIn);
+      needsCountIn = false;
     },
 
     async playRange({
@@ -716,6 +753,11 @@ export function createWebAudioPianoEngine({
         throw boundedError("audio playback unavailable");
       }
 
+      if (preparation) {
+        clearScheduler();
+        stopSources();
+        playing = false;
+      }
       const requestGeneration = ++generation;
       const requestPreparation = preparationEpoch;
       const nextContext = ensureContext();
@@ -754,6 +796,7 @@ export function createWebAudioPianoEngine({
       selectedTempoBpm = tempoBpm;
       activeRange = Object.freeze({ startBeat, endBeat });
       pausedBeat = startBeat;
+      needsCountIn = false;
       startAt(startBeat);
     },
 
@@ -777,6 +820,7 @@ export function createWebAudioPianoEngine({
         return;
       }
 
+      if (preparation && context.currentTime < anchorTime) needsCountIn = true;
       pausedBeat = currentBeatSnapshot();
       playing = false;
       clearScheduler();
@@ -789,14 +833,18 @@ export function createWebAudioPianoEngine({
         throw boundedError("audio playback unavailable");
       }
 
+      const request = ++preparationEpoch;
+      const owner = generation;
       await resumeContext();
+      if (request !== preparationEpoch || owner !== generation) return;
       clearScheduler();
       stopSources();
       activeRange = null;
       const repeat = repeatMeasure();
       const restartBeat = repeat?.startBeat ?? 0;
       pausedBeat = restartBeat;
-      startAt(restartBeat);
+      startAt(restartBeat, true);
+      needsCountIn = false;
     },
 
     setTempo(bpm) {
@@ -809,12 +857,13 @@ export function createWebAudioPianoEngine({
         return;
       }
 
+      const countAgain = preparation !== null && context.currentTime < anchorTime;
       const beat = currentBeatSnapshot();
       clearScheduler();
       stopSources();
       selectedTempoBpm = bpm;
       pausedBeat = beat;
-      startAt(beat);
+      startAt(beat, countAgain);
     },
 
     setMeasureRepeatEnabled(enabled) {
@@ -830,7 +879,7 @@ export function createWebAudioPianoEngine({
         const beat = currentBeatSnapshot();
         repeatMeasureIndex = null;
 
-        if (playing && context !== null) {
+        if (playing && context !== null && !preparation) {
           clearScheduler();
           stopSources();
           reanchor(beat);
@@ -862,7 +911,7 @@ export function createWebAudioPianoEngine({
 
       repeatMeasureIndex = index;
 
-      if (playing && context !== null) {
+      if (playing && context !== null && !preparation) {
         clearScheduler();
         stopSources();
         reanchor(beat);

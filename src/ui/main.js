@@ -1,3 +1,4 @@
+import { createCountInPresentation } from "./countInPresentation.js";
 import { createAccountLifecycleCoordinator } from "../account/accountLifecycleCoordinator.js";
 import { createAccountUsageSessionReporter } from "../account/accountUsageSessionReporter.js";
 import { createAccountServiceConfig } from "../config/accountServiceConfig.js";
@@ -72,7 +73,10 @@ async function startStandardStudentApp() {
     audioContextFactory,
   });
 
+  const countIn = createCountInPresentation(root);
   const playbackEngine = createWebAudioPianoEngine({
+    countInBars: countIn.countInBars,
+    onCountIn: countIn.onCountIn,
     audioContextFactory,
     audioContextSupported,
     sampleBank,
@@ -189,6 +193,7 @@ async function startStandardStudentApp() {
   });
 
   const mounted = mountStudentApp({
+    countIn, playbackPort,
     root,
     controller,
     notationAdapter,

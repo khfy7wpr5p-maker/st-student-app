@@ -1,0 +1,72 @@
+import { childrenNamed, elementChildren, localNameOf, textOf } from "./musicXmlPlaybackDom.js";
+
+// Meter is advisory. Never add fields to the authoritative playback contract.
+const meters = new WeakMap();
+
+function readTime(time) {
+  const children = elementChildren(time);
+  if (children.length !== 2 || localNameOf(children[0]) !== "beats" ||
+      localNameOf(children[1]) !== "beat-type" || time.hasAttribute("number")) return null;
+  const beats = textOf(children[0]).split("+").map(value => value.trim()).join("+");
+  const unit = Number(textOf(children[1]));
+  if (!/^\d{1,2}(\+\d{1,2}){0,15}$/.test(beats) || ![2,4,8].includes(unit)) return null;
+  const groups = beats.split("+").map(Number);
+  const size = groups.reduce((a,b) => a+b, 0);
+  if (groups.includes(0) || size > 16) return null;
+  if (groups.length === 1 && unit === 8 && [6,12].includes(size)) {
+    return { beats, unit, size, groups: Array(size / 3).fill(3) };
+  }
+  return { beats, unit, size, groups };
+}
+
+function measureMeter(measure, previous) {
+  if (!measure) return null;
+  let meter = previous;
+  let seenTime = false;
+  for (const child of elementChildren(measure)) {
+    const name = localNameOf(child);
+    if (["note", "forward", "backup"].includes(name)) break;
+    if (name !== "attributes") continue;
+    const times = childrenNamed(child, "time");
+    if (!times.length) continue;
+    if (seenTime || times.length !== 1) return null;
+    seenTime = true;
+    meter = readTime(times[0]);
+  }
+  return meter;
+}
+
+export function attachMeters(plan, parts) {
+  const inherited = parts.map(() => null);
+  const result = plan.measures.map(({index, startBeat, endBeat}) => {
+    const signatures = parts.map((part, i) => {
+      inherited[i] = measureMeter(part.measures[index], inherited[i]);
+      return inherited[i];
+    });
+    const meter = signatures[0];
+    if (!meter || signatures.some(m => m?.beats !== meter.beats || m.unit !== meter.unit)) return null;
+    const length = (endBeat - startBeat) * meter.unit / 4;
+    const missing = meter.size - length;
+    if (Math.abs(missing) < 1e-8) return { ...meter, missing: 0 };
+    const pickup = index === 0 && missing > 0 && parts.every(p => {
+      const m = p.measures[index];
+      return m.getAttribute("implicit") === "yes" && m.getAttribute("number") === "0";
+    });
+    return pickup ? { ...meter, missing } : null;
+  });
+  meters.set(plan, result);
+  return plan;
+}
+
+export function copyMeters(source, target) {
+  const data = meters.get(source);
+  if (data && source.measures.length === target.measures.length &&
+    source.measures.every((m,i) => m.index === target.measures[i].index &&
+      m.startBeat === target.measures[i].startBeat && m.endBeat === target.measures[i].endBeat)) {
+    meters.set(target, data);
+  }
+}
+
+export function meterAt(plan, index) {
+  return meters.get(plan)?.[index] ?? null;
+}
