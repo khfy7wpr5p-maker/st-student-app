@@ -27,6 +27,9 @@ test("mobile recovery keeps the original assignment and never sends a password o
         mountStudentApp({
           async requestAccountRecovery(...args) {
             window.resetCalls.push(args);
+            if (window.resetCalls.length === 1) {
+              return new Promise(resolve => { window.respond = resolve; });
+            }
             return "requested";
           },`),
     }));
@@ -39,8 +42,23 @@ test("mobile recovery keeps the original assignment and never sends a password o
     await email.fill("student-a@ses13.test");
     await page.locator("[data-sign-in-password]").fill("must-not-leave");
     await button("Yenileme bağlantısı gönder").click();
+    await page.getByText("Bağlantı isteniyor…").waitFor();
+    const setOnline = online => page.evaluate(value => {
+      Object.defineProperty(navigator, "onLine", {value, configurable:true});
+      window.dispatchEvent(new Event(value ? "online" : "offline"));
+    }, online);
+    await setOnline(false);
+    await page.locator(".app-status").filter({hasText:"Çevrimdışı"}).waitFor();
+    await page.evaluate(() => window.respond("offline"));
+    assert.equal(await email.inputValue(), "student-a@ses13.test");
+    await page.getByText(/İnternet bağlantını kontrol/).waitFor();
+    await button("Yenileme bağlantısı gönder").click();
+    assert.equal(await page.evaluate(() => resetCalls.length), 1);
+    await setOnline(true);
+    await page.locator(".app-status").filter({hasText:"Çevrimiçi"}).waitFor();
+    await button("Yenileme bağlantısı gönder").click();
     await page.getByText(/Bu e-posta adresi kayıtlıysa/).waitFor();
-    assert.deepEqual(await page.evaluate(() => resetCalls),[["student-a@ses13.test"]]);
+    assert.deepEqual(await page.evaluate(() => resetCalls),[["student-a@ses13.test"],["student-a@ses13.test"]]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await page.locator("[data-sign-in-password]").fill("ses13-password");
     await button("Giriş Yap").click();

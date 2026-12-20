@@ -5,7 +5,7 @@ import { CONNECTIVITY_STATES } from "../offline/connectivityPort.js";
 import { PRACTICE_CAPABILITY_STATES } from "../practice/practiceCapabilities.js";
 import { ensureNotationViewBoxes, fitNotationViewport } from "../practice/notationViewport.js";
 import { STUDENT_APP_SCREENS } from "./studentAppController.js";
-import { renderStudentApp } from "./renderStudentApp.js";
+import { renderStudentApp, statusText } from "./renderStudentApp.js";
 import { dispatchStudentAppAction } from "./shellActions.js";
 
 function practicePresentationKey(state) {
@@ -185,6 +185,7 @@ export function mountStudentApp({
         : null;
   let unsubscribeConnectivity = () => {};
   let lastMarkup = null;
+  let lastSignInStatus = null;
   let lastPresentationKey = null;
   let domGeneration = 0;
   let activeNotationKey = null;
@@ -206,10 +207,20 @@ export function mountStudentApp({
     });
     const presentationKey = practicePresentationKey(state);
 
+    // A network transition must not detach an in-flight recovery form.
+    const sameLogin = state.screen === STUDENT_APP_SCREENS.SIGN_IN &&
+      presentationKey === lastPresentationKey && status === lastSignInStatus;
+    const badge = sameLogin && markup !== lastMarkup && root.querySelector?.(".app-status");
+    if (badge) {
+      badge.textContent = statusText(status, connectivityState);
+      lastMarkup = markup;
+    }
+
     if (
       markup !== lastMarkup ||
       presentationKey !== lastPresentationKey
     ) {
+      lastSignInStatus = state.screen === STUDENT_APP_SCREENS.SIGN_IN ? status : null;
       piecePresentation.captureScroll();
       violinDock.captureScroll();
       const samePresentation = presentationKey === lastPresentationKey;

@@ -22,15 +22,16 @@ function connectivityText(connectivityState) {
   return "";
 }
 
-function renderStatus(status, connectivityState) {
-  const parts = [
+export function statusText(status, connectivityState) {
+  return [
     connectivityText(connectivityState),
     status ?? "",
-  ].filter((part) => part.length > 0);
+  ].filter((part) => part.length > 0).join(" · ");
+}
 
-  return `<div class="app-status" role="status" aria-live="polite">${parts
-    .map(escapeHtml)
-    .join(" · ")}</div>`;
+function renderStatus(status, connectivityState) {
+  const text = statusText(status, connectivityState);
+  return `<div class="app-status" role="status" aria-live="polite">${escapeHtml(text)}</div>`;
 }
 
 function renderSignIn({ signInAvailable, recoveryAvailable }) {
