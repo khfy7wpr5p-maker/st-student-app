@@ -45,7 +45,7 @@ const context = {
   createStNotationAdapter: empty,
   createPlaybackPlanResolver: empty,
   createPianoSampleBank: () => ({ initialize: () => readiness }),
-  createScoreAudioVoiceAdapter: empty,
+  createCountInPresentation: empty, createScoreAudioVoiceAdapter: empty,
   createWebAudioPianoEngine: empty,
   createStudentPlaybackPort: empty,
   createScoreFollowCoordinator: empty,

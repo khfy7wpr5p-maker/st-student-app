@@ -42,7 +42,7 @@ for (const outcome of ["ready", "failed"]) {
         bank = createPianoSampleBank({ ...options, fetchImpl() { fetches += 1; return pendingFetch; } });
         return bank;
       },
-      createScoreAudioVoiceAdapter: empty,
+      createCountInPresentation: empty, createScoreAudioVoiceAdapter: empty,
       createWebAudioPianoEngine(options) { engine = createWebAudioPianoEngine(options); return engine; },
       createStudentPlaybackPort: () => ({
         canPlayPackage: () => engine.isSupported(),

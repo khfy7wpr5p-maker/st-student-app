@@ -1,5 +1,5 @@
 const CACHE_NAME = "st-student-shell-v18";
-const SHELL_CACHE_NAME = "st-student-shell-v51";
+const SHELL_CACHE_NAME = "st-student-shell-v52";
 const SAMPLE_CACHE_NAME = "st-student-samples-v1";
 const SAMPLE_CACHE_LIMIT = 96;
 const ACTIVE_CACHE_NAMES = new Set([
@@ -65,6 +65,7 @@ const SHELL_ASSETS = Object.freeze([
   "./src/assets/fonts/outfit-bold.woff",
   "./src/ui/renderPracticeWorkspace.js",
   "./src/ui/shellActions.js",
+  "./src/ui/countInPresentation.js",
   "./src/ui/escapeHtml.js",
   "./src/practice/notationAdapter.js",
   "./src/practice/notationViewport.js",

@@ -284,6 +284,14 @@ export function createStudentPlaybackPort({
         : null;
     },
 
+    getCountInTempo(pkg) {
+      return selectedTempo.get(pkg.packageId) ?? resolve(pkg)?.referenceTempoBpm;
+    },
+
+    getCountInStartIndex(pkg) {
+      return activePackageId === pkg.packageId ? engine.getRepeatMeasureIndex?.() ?? 0 : 0;
+    },
+
     getScoreFollowPlaybackContextForPackage(pkg) {
       return resolveContext(pkg);
     },

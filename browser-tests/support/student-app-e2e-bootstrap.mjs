@@ -1,3 +1,4 @@
+import { createCountInPresentation } from "../../src/ui/countInPresentation.js";
 import {
   createStudentSession,
 } from "../../src/auth/session.js";
@@ -123,8 +124,11 @@ const audioContextFactory = () => {
   return sharedAudioContext;
 };
 
+const countIn = createCountInPresentation(root);
 const playbackEngine =
   createWebAudioPianoEngine({
+    countInBars: countIn.countInBars,
+    onCountIn: countIn.onCountIn,
     audioContextFactory,
     audioContextSupported,
     sampleBank,
@@ -208,6 +212,7 @@ const controller =
   });
 
 mountStudentApp({
+  countIn, playbackPort,
   root,
   controller,
   notationAdapter,

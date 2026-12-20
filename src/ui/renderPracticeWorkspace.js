@@ -184,7 +184,19 @@ function renderPlayback(practice) {
         </div>
         ${tempo}
       </div>
-      ${repeat}
+      <div class="practice-options">
+        ${repeat}
+        <div class="count-in">
+          <span class="count-status" data-count-status role="status"></span>
+          <select aria-label="Hazırlık sayımı" data-count-bars>
+            <option value="off">Hazırlık kapalı</option>
+            <option value="1">1 ölçü</option>
+            <option value="2" selected>2 ölçü</option>
+            <option value="4">4 ölçü</option>
+          </select>
+          <strong data-count-number hidden aria-hidden="true"></strong>
+        </div>
+      </div>
     </section>
   `;
 }
