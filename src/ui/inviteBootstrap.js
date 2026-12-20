@@ -46,6 +46,7 @@ export async function runInviteActivationIfPresent({
   const mounted = mountInviteActivation({
     root,
     flow,
+    requestAccountRecovery: authAdapter.requestAccountRecovery,
     onContinue() {
       locationObject?.reload?.();
     },

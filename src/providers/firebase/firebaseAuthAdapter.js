@@ -19,7 +19,7 @@ export function studentSessionFromFirebaseUser(user) {
   });
 }
 
-export function createFirebaseAuthAdapter({ auth, sdk }) {
+export function createFirebaseAuthAdapter({ auth, sdk, now = Date.now }) {
   if (
     sdk === null ||
     typeof sdk?.setPersistence !== "function" ||
@@ -28,7 +28,41 @@ export function createFirebaseAuthAdapter({ auth, sdk }) {
     throw new TypeError("Firebase Auth SDK seam is incomplete");
   }
 
+  // Local duplicate suppression only. Firebase enforces service-side limits.
+  let resetPending = false;
+  let nextResetAt = 0;
+
   return Object.freeze({
+    async requestAccountRecovery(email) {
+      if (!hasText(email) || email.trim().length > 320 ||
+          !/^[^@\s]+@[^@\s]+$/u.test(email.trim())) {
+        throw new TypeError("invalid email");
+      }
+      if (resetPending || now() < nextResetAt) return "wait";
+      resetPending = true;
+      try {
+        await sdk.sendPasswordResetEmail(auth, email.trim());
+      } catch (error) {
+        switch (error?.code) {
+          case "auth/user-not-found":
+          case "auth/user-disabled":
+          case "auth/invalid-credential":
+            break;
+          case "auth/network-request-failed":
+            return "offline";
+          case "auth/too-many-requests":
+            nextResetAt = now() + 60000;
+            return "wait";
+          default:
+            return "unavailable";
+        }
+      } finally {
+        resetPending = false;
+      }
+      nextResetAt = now() + 60000;
+      return "requested";
+    },
+
     getFirebaseUid() {
       const uid = auth?.currentUser?.uid;
       return hasText(uid) ? uid.trim() : null;

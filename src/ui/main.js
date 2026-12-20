@@ -200,6 +200,9 @@ async function startStandardStudentApp() {
     scoreFollowCoordinator,
     violinFollowCoordinator,
     connectivityPort: offlineInfrastructure.connectivityPort,
+    requestAccountRecovery(email) {
+      return firebaseRuntime.authAdapter.requestAccountRecovery(email);
+    },
     requestSignIn(credentials) {
       return firebaseRuntime.authAdapter.signIn(credentials);
     },

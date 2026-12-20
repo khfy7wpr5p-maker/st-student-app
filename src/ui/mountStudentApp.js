@@ -1,3 +1,4 @@
+import { requestRecovery } from "./passwordRecovery.js";
 import { createPieceWorkspacePresentation } from "./pieceWorkspacePresentation.js";
 import { createViolinDockPresentation } from "./violinDockPresentation.js";
 import { CONNECTIVITY_STATES } from "../offline/connectivityPort.js";
@@ -156,6 +157,7 @@ export function mountStudentApp({
   root,
   controller,
   requestSignIn,
+  requestAccountRecovery,
   requestSignOut,
   notationAdapter = null,
   scoreFollowCoordinator = null,
@@ -198,6 +200,7 @@ export function mountStudentApp({
     const state = controller.getState();
     const markup = renderStudentApp(state, {
       signInAvailable: typeof requestSignIn === "function",
+      recoveryAvailable: typeof requestAccountRecovery === "function",
       status,
       connectivityState,
     });
@@ -811,6 +814,12 @@ export function mountStudentApp({
 
     const action = actionElement.dataset.action;
     if (actionElement.disabled === true) return;
+    if (action === "reset-password") {
+      if (controller.getState().screen === STUDENT_APP_SCREENS.SIGN_IN) {
+        await requestRecovery(root, actionElement, requestAccountRecovery);
+      }
+      return;
+    }
     if (action === 'toggle-violin-detail') { violinDock.toggleDetail(); return; }
     if (action === 'close-violin-detail') { violinDock.closeDetail(); return; }
     if (action === "toggle-piece-focus") {

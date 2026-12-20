@@ -1,3 +1,4 @@
+import { recoveryMarkup, requestRecovery } from "./passwordRecovery.js";
 import { escapeHtml } from "./escapeHtml.js";
 
 function statusMarkup(status) {
@@ -24,7 +25,7 @@ function invitedEmailField(email) {
   `;
 }
 
-export function renderInviteActivation(state, { status = "" } = {}) {
+export function renderInviteActivation(state, { status = "", recoveryAvailable = false } = {}) {
   const phase = state?.phase ?? "ERROR";
 
   if (phase === "ACTIVE") {
@@ -78,6 +79,7 @@ export function renderInviteActivation(state, { status = "" } = {}) {
             >
           </label>
           <button type="button" data-action="request-sign-in">${actionText}</button>
+          ${!createMode && recoveryAvailable ? recoveryMarkup({ invited: true }) : ""}
         </section>
       </div>
     `;
@@ -86,13 +88,18 @@ export function renderInviteActivation(state, { status = "" } = {}) {
   return renderInviteUnavailable();
 }
 
-export function renderInviteUnavailable() {
+export function renderInviteUnavailable({ invalid = false, retry = false } = {}) {
   return `
     <div class="student-app">
       <div class="app-status" role="status" aria-live="polite"></div>
       <section aria-labelledby="page-title">
         <h1 id="page-title">Öğrenci Daveti</h1>
-        <p>Davet servisi şu anda kullanılamıyor.</p>
+        <p>${invalid
+          ? "Bu davet bağlantısı artık kullanılamıyor. İlk kez katılıyorsan öğretmeninden yeni bir bağlantı iste."
+          : "Davet servisi şu anda kullanılamıyor."}</p>
+        ${retry ? '<button type="button" data-action="retry-invitation">Tekrar dene</button>' : ""}
+        <p>Hesabın varsa mevcut e-posta adresinle giriş yapabilirsin.</p>
+        <a href="./">Giriş ekranına dön</a>
       </section>
     </div>
   `;
@@ -101,6 +108,7 @@ export function renderInviteUnavailable() {
 export function mountInviteActivation({
   root,
   flow,
+  requestAccountRecovery,
   onContinue = () => globalThis.location?.reload?.(),
 } = {}) {
   if (
@@ -119,19 +127,27 @@ export function mountInviteActivation({
 
   function render() {
     if (!destroyed) {
-      root.innerHTML = renderInviteActivation(flow.getState(), { status });
+      root.innerHTML = renderInviteActivation(flow.getState(), {
+        status, recoveryAvailable: typeof requestAccountRecovery === "function",
+      });
     }
   }
 
+  let resolving = false;
   async function start() {
+    if (resolving || destroyed) return;
+    resolving = true;
     try {
       await flow.resolve();
       status = "";
       render();
-    } catch {
+    } catch (error) {
       if (!destroyed) {
-        root.innerHTML = renderInviteUnavailable();
+        const invalid = ["INVALID_REQUEST", "NOT_FOUND", "CONFLICT"].includes(error?.code);
+        root.innerHTML = renderInviteUnavailable({ invalid, retry: !invalid });
       }
+    } finally {
+      resolving = false;
     }
   }
 
@@ -142,6 +158,17 @@ export function mountInviteActivation({
     }
 
     const action = actionElement.dataset?.action;
+    if (action === "retry-invitation") {
+      actionElement.disabled = true;
+      return start();
+    }
+    if (action === "reset-password") {
+      const state = flow.getState();
+      if (state.phase === "READY" && state.accountMode === "SIGN_IN" && state.email) {
+        await requestRecovery(root, actionElement, requestAccountRecovery, state.email);
+      }
+      return;
+    }
     if (action === "continue-student-app") {
       onContinue();
       return;
