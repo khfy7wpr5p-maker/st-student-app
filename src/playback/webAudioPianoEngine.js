@@ -736,6 +736,11 @@ export function createWebAudioPianoEngine({
         throw boundedError("audio playback unavailable");
       }
 
+      if (preparation) {
+        clearScheduler();
+        stopSources();
+        playing = false;
+      }
       const requestGeneration = ++generation;
       const requestPreparation = preparationEpoch;
       const nextContext = ensureContext();

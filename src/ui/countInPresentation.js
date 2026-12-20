@@ -28,6 +28,7 @@ export function createCountInPresentation(root) {
     if (message.textContent !== status) message.textContent = status;
     number.textContent = frame ? String(frame.beat) : "";
     select.hidden = !!frame;
+    select.title = "Hazırlık sayımı";
     number.hidden = !frame;
   }
 

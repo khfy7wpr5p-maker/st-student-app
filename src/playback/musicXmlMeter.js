@@ -7,7 +7,7 @@ function readTime(time) {
   const children = elementChildren(time);
   if (children.length !== 2 || localNameOf(children[0]) !== "beats" ||
       localNameOf(children[1]) !== "beat-type" || time.hasAttribute("number")) return null;
-  const beats = textOf(children[0]).replace(/\s+/g, "");
+  const beats = textOf(children[0]).split("+").map(value => value.trim()).join("+");
   const unit = Number(textOf(children[1]));
   if (!/^\d{1,2}(\+\d{1,2}){0,15}$/.test(beats) || ![2,4,8].includes(unit)) return null;
   const groups = beats.split("+").map(Number);

@@ -39,3 +39,29 @@ test("verified pickup replaces the last click, ambiguous or conflicting meter st
     assert.equal(plan(s).neutral,true);
   }
 });
+
+test("FULL timing retains authority and only matching provenance borrows meter", async () => {
+  const { createPlaybackPlanResolver } = await import("../src/playback/playbackPlanResolver.js");
+  const source = score(measure("4/4",8));
+  const pkg = {packageId:"p",content:{score:{format:"musicxml",data:"exact"}}};
+  for (const [xml, end, seconds] of [["exact",4,6],["unrelated",4,3],["exact",5,3]]) {
+    const resolved = createPlaybackPlanResolver({
+      approximateCompiler: () => source,
+      trustedTimingProvider: {
+        resolveTrustedPlan: () => ({...source,quality:"FULL", measures:[{index:0,startBeat:0,endBeat:end}]}),
+        resolveTrustedProvenance: () => ({kind:"EXACT_SCORE_SOURCE",musicXml:xml}),
+      },
+    }).resolvePackage(pkg);
+    assert.equal(resolved.quality,"FULL");
+    assert.equal(resolved.measures[0].endBeat,end);
+    assert.equal(plan(resolved).seconds,seconds);
+  }
+});
+
+test("simple, compound and ungrouped meters do not infer unsupported accents", () => {
+  for (const [meter, duration, clicks] of [["2/4",4,2],["2/2",8,2],["3/8",3,3],["12/8",12,12],["9/8",9,9]]) {
+    const lead = plan(score(measure(meter,duration)),1);
+    assert.equal(lead.ticks.length,clicks);
+    if (meter === "9/8") assert.ok(lead.ticks.slice(1).every(t => t.accent === 0));
+  }
+});
