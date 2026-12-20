@@ -583,6 +583,22 @@ export function createWebAudioPianoEngine({
     }
   }
 
+  function scheduleEntry() {
+    // Arm the first chord with the clicks, before a delayed timer can miss it.
+    // Stay in the entry measure so enabling repeat cannot leak the next bar.
+    const index = containingMeasureIndex(anchorBeat);
+    const measure = currentPlan.measures?.find(item => item.index === index);
+    const notes = currentPlan.notes;
+    const first = notes.findIndex(note => note.startBeat >= anchorBeat);
+    if (first < 0) return;
+    const onset = notes[first].startBeat;
+    if (measure && onset >= measure.endBeat) return;
+    const now = context.currentTime;
+    for (let i = first; i < notes.length && notes[i].startBeat === onset; i++) {
+      scheduleNote(notes[i], i, now);
+    }
+  }
+
   function startAt(beat, withCountIn = false) {
     anchorBeat = Math.max(0, beat);
     pausedBeat = anchorBeat;
@@ -594,6 +610,7 @@ export function createWebAudioPianoEngine({
     anchorTime = preparation?.entry ?? context.currentTime;
     playing = true;
     scheduled = new Set();
+    if (preparation) scheduleEntry();
     scheduleWindow();
     ensureScheduler();
   }
