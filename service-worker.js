@@ -82,6 +82,7 @@ const SHELL_ASSETS = Object.freeze([
   "./src/playback/playbackPlan.js",
   "./src/playback/musicXmlMeter.js",
   "./src/playback/countInPlan.js",
+  "./src/playback/countInAudio.js",
   "./src/playback/musicXmlPlaybackDom.js",
   "./src/playback/musicXmlApproximatePlayback.js",
   "./src/playback/playbackPlanResolver.js",
