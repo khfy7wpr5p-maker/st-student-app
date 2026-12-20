@@ -231,3 +231,31 @@ body:has(.student-app input[data-sign-in-email]) {
     display: none;
   }
 }
+
+.student-app .student-access-help {
+  grid-column: 1;
+  min-width: 0;
+  color: #234767;
+  font-size: .92rem;
+  line-height: 1.5;
+  border-top: 1px solid #c8dfe9;
+}
+.student-access-help summary {
+  padding: .75rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.student-access-help summary:focus-visible,
+.student-access-help button:focus-visible {
+  outline: 3px solid #285db5;
+  outline-offset: 2px;
+}
+.student-access-help p { margin: 0 0 .75rem; }
+.student-access-help [data-reset-status]:not(:empty) { margin: .75rem 0; }
+.student-access-help button {
+  width: 100%;
+  color: #fff;
+  background: #194a71;
+  border-radius: .8rem;
+}
+.student-access-help button:hover { background: #123b5e; }

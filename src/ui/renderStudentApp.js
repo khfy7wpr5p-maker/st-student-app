@@ -1,3 +1,4 @@
+import { recoveryMarkup } from "./passwordRecovery.js";
 import { ASSIGNMENT_STATES, PRACTICE_TYPES } from "../contracts/privateAssignment.js";
 import { CONNECTIVITY_STATES } from "../offline/connectivityPort.js";
 import { STUDENT_APP_SCREENS } from "./studentAppController.js";
@@ -21,18 +22,19 @@ function connectivityText(connectivityState) {
   return "";
 }
 
-function renderStatus(status, connectivityState) {
-  const parts = [
+export function statusText(status, connectivityState) {
+  return [
     connectivityText(connectivityState),
     status ?? "",
-  ].filter((part) => part.length > 0);
-
-  return `<div class="app-status" role="status" aria-live="polite">${parts
-    .map(escapeHtml)
-    .join(" · ")}</div>`;
+  ].filter((part) => part.length > 0).join(" · ");
 }
 
-function renderSignIn({ signInAvailable }) {
+function renderStatus(status, connectivityState) {
+  const text = statusText(status, connectivityState);
+  return `<div class="app-status" role="status" aria-live="polite">${escapeHtml(text)}</div>`;
+}
+
+function renderSignIn({ signInAvailable, recoveryAvailable }) {
   const disabled = signInAvailable ? "" : " disabled";
 
   return `
@@ -59,6 +61,16 @@ function renderSignIn({ signInAvailable }) {
         >
       </label>
       <button type="button" data-action="request-sign-in"${disabled}>Giriş Yap</button>
+      ${recoveryAvailable ? recoveryMarkup() : ""}
+      <details class="student-access-help">
+        <summary>Davet bağlantım çalışmıyor</summary>
+        <p>Hesabını daha önce açtıysan aynı e-posta ve şifreyle giriş yap. Uygulamayı telefonundan kaldırdıysan yeni davet gerekmez.</p>
+        <p>İlk kez katılıyorsan öğretmeninden güncel davet bağlantısını iste.</p>
+      </details>
+      <details class="student-access-help">
+        <summary>Ana ekrana nasıl eklerim?</summary>
+        <p>iPhone’da Safari ile açıp Paylaş ve Ana Ekrana Ekle seçeneklerini kullan. Android’de Chrome menüsünden Ana ekrana ekle veya Uygulamayı yükle seçeneğini ara.</p>
+      </details>
     </section>
   `;
 }
@@ -584,6 +596,7 @@ export function renderStudentApp(
   state,
   {
     signInAvailable = true,
+    recoveryAvailable = false,
     status = "",
     connectivityState = null,
   } = {},
@@ -625,7 +638,7 @@ export function renderStudentApp(
         );
         break;
       case STUDENT_APP_SCREENS.SIGN_IN:
-        body = renderSignIn({ signInAvailable });
+        body = renderSignIn({ signInAvailable, recoveryAvailable });
         break;
       default:
         throw new Error("unknown student app screen");
@@ -650,7 +663,7 @@ export function renderStudentApp(
   } else {
     switch (state.screen) {
       case STUDENT_APP_SCREENS.SIGN_IN:
-        body = renderSignIn({ signInAvailable });
+        body = renderSignIn({ signInAvailable, recoveryAvailable });
         break;
       case STUDENT_APP_SCREENS.HOME:
         body = renderHome();

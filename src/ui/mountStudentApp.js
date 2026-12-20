@@ -1,10 +1,11 @@
+import { requestRecovery } from "./passwordRecovery.js";
 import { createPieceWorkspacePresentation } from "./pieceWorkspacePresentation.js";
 import { createViolinDockPresentation } from "./violinDockPresentation.js";
 import { CONNECTIVITY_STATES } from "../offline/connectivityPort.js";
 import { PRACTICE_CAPABILITY_STATES } from "../practice/practiceCapabilities.js";
 import { ensureNotationViewBoxes, fitNotationViewport } from "../practice/notationViewport.js";
 import { STUDENT_APP_SCREENS } from "./studentAppController.js";
-import { renderStudentApp } from "./renderStudentApp.js";
+import { renderStudentApp, statusText } from "./renderStudentApp.js";
 import { dispatchStudentAppAction } from "./shellActions.js";
 
 function practicePresentationKey(state) {
@@ -156,6 +157,7 @@ export function mountStudentApp({
   root,
   controller,
   requestSignIn,
+  requestAccountRecovery,
   requestSignOut,
   notationAdapter = null,
   scoreFollowCoordinator = null,
@@ -183,6 +185,7 @@ export function mountStudentApp({
         : null;
   let unsubscribeConnectivity = () => {};
   let lastMarkup = null;
+  let lastSignInStatus = null;
   let lastPresentationKey = null;
   let domGeneration = 0;
   let activeNotationKey = null;
@@ -198,15 +201,26 @@ export function mountStudentApp({
     const state = controller.getState();
     const markup = renderStudentApp(state, {
       signInAvailable: typeof requestSignIn === "function",
+      recoveryAvailable: typeof requestAccountRecovery === "function",
       status,
       connectivityState,
     });
     const presentationKey = practicePresentationKey(state);
 
+    // A network transition must not detach an in-flight recovery form.
+    const sameLogin = state.screen === STUDENT_APP_SCREENS.SIGN_IN &&
+      presentationKey === lastPresentationKey && status === lastSignInStatus;
+    const badge = sameLogin && markup !== lastMarkup && root.querySelector?.(".app-status");
+    if (badge) {
+      badge.textContent = statusText(status, connectivityState);
+      lastMarkup = markup;
+    }
+
     if (
       markup !== lastMarkup ||
       presentationKey !== lastPresentationKey
     ) {
+      lastSignInStatus = state.screen === STUDENT_APP_SCREENS.SIGN_IN ? status : null;
       piecePresentation.captureScroll();
       violinDock.captureScroll();
       const samePresentation = presentationKey === lastPresentationKey;
@@ -811,6 +825,12 @@ export function mountStudentApp({
 
     const action = actionElement.dataset.action;
     if (actionElement.disabled === true) return;
+    if (action === "reset-password") {
+      if (controller.getState().screen === STUDENT_APP_SCREENS.SIGN_IN) {
+        await requestRecovery(root, actionElement, requestAccountRecovery);
+      }
+      return;
+    }
     if (action === 'toggle-violin-detail') { violinDock.toggleDetail(); return; }
     if (action === 'close-violin-detail') { violinDock.closeDetail(); return; }
     if (action === "toggle-piece-focus") {

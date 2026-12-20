@@ -1,5 +1,5 @@
 const CACHE_NAME = "st-student-shell-v18";
-const SHELL_CACHE_NAME = "st-student-shell-v52";
+const SHELL_CACHE_NAME = "st-student-shell-v53";
 const SAMPLE_CACHE_NAME = "st-student-samples-v1";
 const SAMPLE_CACHE_LIMIT = 96;
 const ACTIVE_CACHE_NAMES = new Set([
@@ -30,6 +30,7 @@ const SHELL_ASSETS = Object.freeze([
   "./src/ui/main.js",
   "./src/ui/inviteBootstrap.js",
   "./src/ui/mountInviteActivation.js",
+  "./src/ui/passwordRecovery.js",
   "./src/ui/sign-in-fusion-lite.css",
   "./src/assets/st-student-logo.png",
   "./src/assets/st-student-waveform.svg",
