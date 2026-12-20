@@ -5,9 +5,12 @@ export function createViolinDockPresentation({ root } = {}) {
   const win = root?.ownerDocument?.defaultView;
   let dock = null, workspace = null, score = null, host = null;
   let resize = null, mutation = null, frame = null, key = null;
+  let detailScroll = null;
   let detailOpen = false, followPending = false, disposed = false;
 
   function setDetail(open, focus = false) {
+    if (open && !detailOpen) detailScroll = null;
+    const restoreY = !open && detailOpen ? detailScroll : null;
     detailOpen = open;
     const detail = root?.querySelector?.('[data-violin-detail]');
     const button = root?.querySelector?.('[data-action="toggle-violin-detail"]');
@@ -16,6 +19,10 @@ export function createViolinDockPresentation({ root } = {}) {
     if (focus) {
       const target = open ? detail?.querySelector?.('[data-action="close-violin-detail"]') : button;
       target?.focus?.({ preventScroll: true });
+      // Replacing the dock during a tempo update may collapse the page temporarily.
+      if (Number.isFinite(restoreY) && win?.scrollY !== restoreY) {
+        win?.scrollTo?.({ top: restoreY, behavior: 'instant' });
+      }
     }
   }
 
@@ -89,6 +96,9 @@ export function createViolinDockPresentation({ root } = {}) {
   }
 
   return Object.freeze({
+    captureScroll() {
+      if (detailOpen && detailScroll === null) detailScroll = win?.scrollY;
+    },
     synchronize(nextKey) {
       if (disposed) return;
       if (nextKey !== key) { detailOpen = false; key = nextKey; }

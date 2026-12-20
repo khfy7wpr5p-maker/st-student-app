@@ -101,7 +101,7 @@ export function createPlaybackPlanResolver({
         if (timingProvenance !== null) {
           try {
             const source = approximateCompiler(pkg);
-            if (/(?:dynamics|<[^>]*\b(?:pp|p|mp|mf|f|ff)\b)/.test(timingProvenance.musicXml)) {
+            if (source?.notes?.some(note => note.velocity !== undefined)) {
               plan = assertPlaybackPlan(enrichTrustedExpression(plan, source), { packageId, allowedQuality: PLAYBACK_QUALITIES.FULL });
             }
             copyMeters(source, plan);

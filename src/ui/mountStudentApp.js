@@ -208,6 +208,7 @@ export function mountStudentApp({
       presentationKey !== lastPresentationKey
     ) {
       piecePresentation.captureScroll();
+      violinDock.captureScroll();
       const samePresentation = presentationKey === lastPresentationKey;
       const focusIdentity = samePresentation ? focusedActionIdentity(root) : null;
       const oldInput = samePresentation && state.screen === STUDENT_APP_SCREENS.WORK_REQUEST
