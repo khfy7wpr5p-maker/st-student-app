@@ -110,7 +110,19 @@ export function createScoreFollowCoordinator({
     );
   }
 
+  let playing = false;
+  function notifyPlaying(value) {
+    if (playing === value) return;
+    playing = value;
+    try {
+      binding?.onPlaying?.(value);
+    } catch {
+      // A layout failure must not interrupt musical follow.
+    }
+  }
+
   function unsubscribeCurrent() {
+    notifyPlaying(false);
     const unsubscribe = unsubscribePosition;
     unsubscribePosition = null;
     if (typeof unsubscribe !== "function") return;
@@ -264,6 +276,7 @@ export function createScoreFollowCoordinator({
       sourceId,
       musicXml,
       renderEvidence,
+      onPlaying,
     } = {}) {
       invalidate();
 
@@ -331,6 +344,7 @@ export function createScoreFollowCoordinator({
         packageId,
         sourceId,
         renderEpoch: renderEvidence.renderEpoch,
+        onPlaying,
         index,
       });
 
@@ -340,6 +354,7 @@ export function createScoreFollowCoordinator({
             pkg,
             (snapshot) => {
               if (!current(bindGeneration)) return;
+              notifyPlaying(snapshot?.playing === true);
               void updatePosition(
                 snapshot,
                 bindGeneration,
@@ -347,6 +362,7 @@ export function createScoreFollowCoordinator({
             },
           );
       } catch {
+        notifyPlaying(false);
         binding = null;
         unsubscribePosition = null;
         nextGeneration();

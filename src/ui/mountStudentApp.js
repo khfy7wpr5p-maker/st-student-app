@@ -533,6 +533,7 @@ export function mountStudentApp({
           pkg: followSource.pkg,
           sourceId: followSource.sourceId,
           musicXml: followSource.musicXml,
+          onPlaying: violinDock.setPlaying,
           renderEvidence,
         }) === true;
     } catch {

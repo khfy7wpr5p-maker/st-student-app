@@ -514,3 +514,24 @@ test("real notation adapter retries a rejected orange highlight on the next tick
   assert.equal(orange, true, "rejected orange presentation must not be cached as complete");
   await coordinator.dispose();
 });
+
+test("playback state reaches the viewport once per change and stale events cannot restart it", async () => {
+  const playbackPort = makePlaybackPort();
+  const coordinator = createScoreFollowCoordinator({
+    notationAdapter: makeAdapter(), playbackPort, createIndex: () => measureIndex(),
+  });
+  const states = [];
+  coordinator.bind({
+    pkg: pkg(), sourceId: "pkg-a", musicXml: "<score-partwise/>",
+    renderEvidence: {sourceId: "pkg-a", renderEpoch: "render-1"},
+    onPlaying: value => states.push(value),
+  });
+  const emit = playbackPort.callbacks[0].listener;
+  emit({ beat: 1, playing: true });
+  emit({ beat: 2, playing: true });
+  emit({ beat: 2, playing: false });
+  emit({ beat: 0, playing: true });
+  await coordinator.clear();
+  emit({ beat: 1, playing: true });
+  assert.deepEqual(states, [true, false, true, false]);
+});

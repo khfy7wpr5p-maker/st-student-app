@@ -25,7 +25,7 @@ async function showResolvedNote(page,pitch) {
   },pitch);
 }
 
-test('long violin score keeps measures 21 and 24 beside the compact dock across phone orientations', { timeout: 120000 }, async () => {
+test('long violin score keeps late measures visible above the fingerboard on laptops, tablets and phones', { timeout: 120000 }, async () => {
   const server = await startRepositoryStaticServer();
   const engine = process.env.ST_BROWSER ?? 'chromium';
   let browser;
@@ -38,7 +38,7 @@ test('long violin score keeps measures 21 and 24 beside the compact dock across 
     const fixture = await readFile(new URL('./support/student-app-e2e-fixtures.mjs', import.meta.url), 'utf8');
     const note = '<note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>';
     const xml = '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Violin</part-name></score-part></part-list><part id="P1">' +
-      Array.from({ length: 28 }, (_, i) => `<measure number="${i+1}">${i===0 ? '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : ''}${note.repeat(4)}</measure>`).join('') + '</part></score-partwise>';
+      Array.from({ length: 64 }, (_, i) => `<measure number="${i+1}">${i===0 ? '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>' : ''}${note.repeat(4)}</measure>`).join('') + '</part></score-partwise>';
     await page.route('**/student-app-e2e-fixtures.mjs', route => route.fulfill({ contentType: 'application/javascript', body: fixture
       .replace('scoreXml: SCORE_XML_A,', `scoreXml: ${JSON.stringify(xml)},`)
       .replace('canonicalEvents: Object.freeze([]),', 'violin: Object.freeze({ schemaVersion: 1, targetPartId: "P1", position: 1 }), canonicalEvents: Object.freeze([]),') }));
@@ -52,6 +52,7 @@ test('long violin score keeps measures 21 and 24 beside the compact dock across 
     await page.getByRole('button', { name: 'Benim Çalışmalarım', exact: true }).click();
     await page.locator('[data-action="open-piece"]').filter({ hasText: 'SES-13 Öğrenci A Etüdü' }).click();
     await page.locator('#st-score-root svg').first().waitFor();
+    await page.locator('[data-count-bars]').selectOption('off');
     await page.getByRole('button', { name: 'Dinle', exact: true }).click();
     await page.evaluate(() => {
       const t=globalThis.__SES252__;
@@ -59,13 +60,13 @@ test('long violin score keeps measures 21 and 24 beside the compact dock across 
     });
     await mkdir('test-results/ses252', { recursive: true });
     const metrics=[];
-    for (const [width,height] of [[320,568],[390,680],[844,390],[568,320]]) {
+    for (const [width,height] of [[1366,768],[768,1024],[320,568],[390,680],[844,390],[568,320]]) {
       const previous=await page.locator('#st-score-root svg').first().elementHandle();
       await page.setViewportSize({width,height});
       await page.waitForFunction(svg=>!svg.isConnected,previous);
       await previous.dispose();
       await page.locator('#st-score-root svg').first().waitFor();
-      for (const index of [20,23]) {
+      for (const index of (width >= 768 && height > 560 ? [49,59] : [20,23])) {
         await page.evaluate(async index => {
           const t=globalThis.__SES252__; t.position=null;
           await t.playbackPort.playMeasureOnceForPackage(t.controller.getScoreFollowSource().pkg, { startBeat: index*4, endBeat: index*4+4 });
@@ -76,8 +77,9 @@ test('long violin score keeps measures 21 and 24 beside the compact dock across 
           const dock=document.querySelector('[data-violin-dock]');
           if (!cursor || !dock) return false;
           const c=cursor.getBoundingClientRect(),d=dock.getBoundingClientRect();
-          return c.height>0 && c.top>=0 && c.bottom<=d.top && d.bottom<=innerHeight+1;
-        });
+          return c.height>0 && c.top>=0 && c.bottom<=d.top && d.bottom<=innerHeight+1 && d.height>0;
+        }, null, {timeout: 5000});
+        assert.ok(await page.evaluate(() => scrollY > 0), 'late measures must move the document');
         const board=await page.locator('.practice-violin-compact').boundingBox();
         assert.ok(board.height <= 145, `compact board height at ${width}x${height}: ${board.height}`);
         assert.match(await page.locator('[data-violin-fingerboard]').textContent(), /Mi · Açık Mi teli · 0/);
@@ -93,6 +95,17 @@ test('long violin score keeps measures 21 and 24 beside the compact dock across 
         metrics.push(await page.evaluate(({width,height,index})=>({width,height,measure:index+1,innerHeight,viewport:{height:visualViewport.height,offsetTop:visualViewport.offsetTop,scale:visualViewport.scale},dock:document.querySelector('[data-violin-dock]').getBoundingClientRect().toJSON(),board:document.querySelector('.practice-violin-compact').getBoundingClientRect().toJSON()}),{width,height,index}));
         await writeFile(`test-results/ses252/${engine}-metrics.json`,JSON.stringify(metrics,null,2));
         await page.screenshot({path:`test-results/ses252/${engine}-${width}x${height}-measure-${index+1}.png`});
+      }
+      if (width >= 768 && height > 560) {
+        const lateY = await page.evaluate(() => scrollY);
+        await page.getByRole('button', { name: 'Baştan', exact: true }).click();
+        await page.waitForFunction(lateY => {
+          const position = globalThis.__SES252__.position;
+          const cursor = document.querySelector('#st-score-root img[id^="cursorImg-"]')?.getBoundingClientRect();
+          const dock = document.querySelector('[data-violin-dock]').getBoundingClientRect();
+          return position?.playing && position.beat < 4 && scrollY < lateY &&
+            cursor?.height > 0 && cursor.top >= 0 && cursor.bottom <= dock.top;
+        }, lateY, {timeout: 10000});
       }
     }
     await page.getByRole('button', { name: 'Duraklat', exact: true }).click();
