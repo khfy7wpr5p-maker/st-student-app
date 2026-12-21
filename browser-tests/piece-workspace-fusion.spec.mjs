@@ -173,6 +173,17 @@ test('real TAB Piece keeps green geometry and orange follow through sizing and a
     await page.getByRole('button', { name: 'Dinle', exact: true }).click();
     await assertCursorAligned(page);
     await page.getByRole('button', { name: 'Duraklat', exact: true }).click();
+    // Start a late measure without moving the document by hand.
+    await page.evaluate(async () => {
+      const {controller, playbackPort} = await import('/browser-tests/support/student-app-e2e-bootstrap.mjs');
+      scrollTo(0, 0);
+      await playbackPort.playMeasureOnceForPackage(controller.getScoreFollowSource().pkg, {startBeat: 52, endBeat: 56});
+    });
+    await page.waitForFunction(() => {
+      const note = document.querySelector('#st-score-root .vf-tabnote[data-st-score-highlight="true"]')?.getBoundingClientRect();
+      const controls = document.querySelector('.practice-playback').getBoundingClientRect();
+      return scrollY > 0 && note?.height > 0 && note.top >= 0 && note.bottom <= controls.top;
+    }, null, {timeout: 5000});
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
