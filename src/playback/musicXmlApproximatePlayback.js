@@ -122,6 +122,22 @@ function numericTempoFromSound(sound) {
     : null;
 }
 
+// Only simple numeric written marks have an unambiguous quarter-note tempo.
+function writtenTempo(direction) {
+  const marks = descendantsNamed(direction, "metronome");
+  if (marks.length !== 1 || firstChildNamed(direction, "offset")) return null;
+  const children = elementChildren(marks[0]);
+  if (children.length < 2 || localNameOf(children[0]) !== "beat-unit" ||
+      localNameOf(children.at(-1)) !== "per-minute" ||
+      children.slice(1, -1).some(child => localNameOf(child) !== "beat-unit-dot")) return null;
+  const unit = { whole: 4, half: 2, quarter: 1, eighth: .5, "16th": .25 }[textOf(children[0])];
+  const value = textOf(children.at(-1));
+  if (!Number.isFinite(unit) || !/^\d+(?:\.\d+)?$/.test(value)) return null;
+  const dots = children.length - 2;
+  const bpm = Number(value) * unit * (2 - 2 ** -dots);
+  return bpm >= 20 && bpm <= 300 ? bpm : null;
+}
+
 function updateAttributes(child, state) {
   const divisionsNode = firstChildNamed(child, "divisions");
 
@@ -210,6 +226,10 @@ function compilePartMeasure({
           ? [child]
           : descendantsNamed(child, "sound");
 
+      if (name === "direction" && !sounds.some(sound => sound.hasAttribute("tempo"))) {
+        const bpm = writtenTempo(child);
+        if (bpm !== null) tempos.push({ relativeBeat: cursor, bpm, written: true, order: nextTempoOrder() });
+      }
       for (const sound of sounds) {
         const bpm = numericTempoFromSound(sound);
         if (bpm !== null) {
@@ -396,7 +416,15 @@ function buildTempo({
   rawTempoEvents,
   practiceTempo,
 }) {
-  const byDocumentOrder = [...rawTempoEvents].sort(
+  // Different parts can carry a printed mark and a playback instruction at the same onset.
+  const written = new Map();
+  for (const entry of rawTempoEvents) {
+    const key = entry.beat.toFixed(9);
+    if (!entry.written || (written.has(key) && written.get(key) !== entry.bpm)) written.set(key, null);
+    else written.set(key, entry.bpm);
+  }
+  const events = rawTempoEvents.filter(e => !e.written || written.get(e.beat.toFixed(9)) === e.bpm);
+  const byDocumentOrder = [...events].sort(
     (a, b) => a.order - b.order,
   );
   const firstScoreTempo =
@@ -412,7 +440,7 @@ function buildTempo({
 
   const candidates = [
     { beat: 0, bpm: referenceTempoBpm, order: -1 },
-    ...rawTempoEvents.map((entry) => ({
+    ...events.map((entry) => ({
       beat: entry.beat,
       bpm: entry.bpm * scale,
       order: entry.order,
@@ -559,6 +587,7 @@ export function compileApproximateMusicXmlPlayback(
           beat: globalBeat + tempo.relativeBeat,
           bpm: tempo.bpm,
           order: tempo.order,
+          written: tempo.written,
         });
       }
     }

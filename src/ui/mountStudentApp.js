@@ -917,6 +917,10 @@ export function mountStudentApp({
   }
 
   function onInput(event) {
+    if (countIn && event.target?.matches?.("[data-metronome]")) {
+      countIn.selectMetronome(event.target.value, playbackPort);
+      return;
+    }
     if (countIn && event.target?.matches?.("[data-count-bars]")) {
       countIn.select(event.target.value);
       countIn.synchronize(controller, playbackPort);

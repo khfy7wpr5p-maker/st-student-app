@@ -10,7 +10,7 @@ test("SES-190 shell refresh invariants remain covered by the current shell", asy
 
   assert.match(
     source,
-    /const SHELL_CACHE_NAME = "st-student-shell-v54"/,
+    /const SHELL_CACHE_NAME = "st-student-shell-v55"/,
   );
   assert.match(source, /src\/ui\/renderStudentApp\.js/);
   assert.match(source, /src\/ui\/studentAppController\.js/);

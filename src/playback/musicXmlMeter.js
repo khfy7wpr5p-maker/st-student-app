@@ -70,3 +70,32 @@ export function copyMeters(source, target) {
 export function meterAt(plan, index) {
   return meters.get(plan)?.[index] ?? null;
 }
+
+// Offsets are quarter beats from the actual measure start, including any pickup.
+export function metronomeTicks(plan, index, mode) {
+  const meter = meterAt(plan, index);
+  if (!meter || (mode !== "main" && mode !== "eighth")) return [];
+  const { size, unit, groups, missing } = meter;
+  const grouped = groups.length > 1;
+  const groupStarts = new Set();
+  let cursor = 0;
+  for (const length of groups) {
+    groupStarts.add(cursor);
+    cursor += length;
+  }
+
+  const ticks = [];
+  const step = mode === "eighth" ? unit / 8 : 1;
+  for (let pulse = 0; pulse < size; pulse += step) {
+    if (pulse < missing - 1e-8) continue;
+    if (mode === "main" && grouped && !groupStarts.has(pulse)) continue;
+    let accent = 0;
+    if (pulse === 0) accent = 2;
+    else if (grouped && groupStarts.has(pulse)) accent = 1;
+    else if (!grouped && unit !== 8 && Number.isInteger(pulse)) {
+      accent = unit === 4 && size === 4 && pulse !== 2 ? 0 : 1;
+    }
+    ticks.push({ offset: Math.max(0, (pulse - missing) * 4 / unit), accent });
+  }
+  return ticks;
+}

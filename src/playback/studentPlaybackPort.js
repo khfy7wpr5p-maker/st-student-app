@@ -284,6 +284,10 @@ export function createStudentPlaybackPort({
         : null;
     },
 
+    setMetronome(mode) {
+      engine?.setMetronome?.(mode);
+    },
+
     getCountInTempo(pkg) {
       return selectedTempo.get(pkg.packageId) ?? resolve(pkg)?.referenceTempoBpm;
     },
