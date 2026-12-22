@@ -95,3 +95,33 @@ test("written dotted tempo is converted once and explicit sound tempo wins", () 
   assert.equal(score(xml.replace("<direction>",'<sound tempo="78"/><direction>')).referenceTempoBpm,78);
   assert.equal(score(xml.replace("60</per-minute>","60-70</per-minute>")).referenceTempoBpm,120);
 });
+
+test("a shared signature drives count-in and clicks across aligned accompaniment bars", async () => {
+  const { metronomeTicks } = await import("../src/playback/musicXmlMeter.js");
+  const lead = measure("4/4",8) + measure("",8) + measure("9/8",9) + measure("",9);
+  const backing = measure("",8).repeat(2) + measure("",9).repeat(2);
+  for (const s of [score(lead,backing), score(backing,lead)]) {
+    assert.equal(plan(s,2,120).meter,"4/4");
+    assert.equal(plan(s,2,120).seconds,4);
+    assert.equal(plan(s,2,120,2).meter,"9/8");
+    assert.equal(plan(s,2,120,2).seconds,4.5);
+    assert.deepEqual(s.measures.map(m => metronomeTicks(s,m.index,"main").length),[4,4,9,9]);
+    assert.deepEqual(s.measures.map(m => metronomeTicks(s,m.index,"eighth").length),[8,8,9,9]);
+  }
+  const grouped = score(measure("2+2+2+3/8",9), measure("",9));
+  assert.deepEqual(metronomeTicks(grouped,0,"main").map(t => t.offset),[0,1,2,3]);
+});
+
+test("missing signatures never override explicit conflicts, unsupported time or uneven parts", () => {
+  const lead = measure("4/4",8);
+  const silent = measure("",8);
+  const invalid = lead.replace("<time>",'<time number="1">');
+  for (const backing of [invalid,measure("2/2",8),measure("",6)]) {
+    assert.equal(plan(score(lead,backing)).neutral,true);
+  }
+  const s = score(lead.repeat(4), invalid + silent + lead + silent);
+  assert.deepEqual([0,1,2,3].map(i => plan(s,1,120,i).neutral),[true,true,false,false]);
+  assert.equal(plan(score(lead.repeat(2),silent),1,120,1).neutral,true);
+  assert.equal(plan(score(silent,silent)).neutral,true);
+  assert.equal(plan(score(lead + measure("2/2",8),lead + silent),1,120,1).neutral,true);
+});

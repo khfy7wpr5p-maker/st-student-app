@@ -36,15 +36,25 @@ function measureMeter(measure, previous) {
   return meter;
 }
 
-export function attachMeters(plan, parts) {
-  const inherited = parts.map(() => null);
+// Some exports declare time only in the melody. An omitted signature can
+// share the score's meter. An explicit unsupported one (null) cannot.
+function sharedMeter(signatures, aligned) {
+  const declared = signatures.filter(m => m !== undefined);
+  if (!aligned && declared.length !== signatures.length) return null;
+  const meter = declared[0];
+  if (!meter || declared.some(m => m?.beats !== meter.beats || m.unit !== meter.unit)) return null;
+  return meter;
+}
+
+export function attachMeters(plan, parts, alignedBars) {
+  const inherited = parts.map(() => undefined);
   const result = plan.measures.map(({index, startBeat, endBeat}) => {
     const signatures = parts.map((part, i) => {
       inherited[i] = measureMeter(part.measures[index], inherited[i]);
       return inherited[i];
     });
-    const meter = signatures[0];
-    if (!meter || signatures.some(m => m?.beats !== meter.beats || m.unit !== meter.unit)) return null;
+    const meter = sharedMeter(signatures, alignedBars[index]);
+    if (!meter) return null;
     const length = (endBeat - startBeat) * meter.unit / 4;
     const missing = meter.size - length;
     if (Math.abs(missing) < 1e-8) return { ...meter, missing: 0 };
