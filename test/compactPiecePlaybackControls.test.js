@@ -88,3 +88,15 @@ test("mobile CSS keeps playback controls compact instead of full-width stacked b
     /@media\s*\(max-width:\s*640px\)[\s\S]*?\.practice-tempo\s*\{[^}]*display:\s*flex/s,
   );
 });
+
+test("metronome is accessible and independent of teacher tempo permissions",()=>{
+  for(const tempoChange of ["AVAILABLE","UNAVAILABLE"]) {
+    const state=practice();
+    state.capabilities.tempoChange=tempoChange;
+    const html=renderPracticeWorkspace(state);
+    assert.match(html,/aria-label="Metronom" data-metronome/);
+    assert.match(html,/value="main">Ana vuruş/);
+    assert.match(html,/value="eighth">Sekizlik/);
+    assert.match(html,/data-meter-message/);
+  }
+});

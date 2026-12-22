@@ -20,3 +20,21 @@ test("count-in stays usable without storage and announces bars, not every click"
   ui.onCountIn(null);
   assert.equal(nodes["[data-count-bars]"].hidden,false);
 });
+
+test("metronome preferences are independent, valid and resilient to blocked storage",()=>{
+  const nodes={"[data-count-bars]":{}, "[data-count-number]":{}, "[data-count-status]":{},
+    "[data-metronome]":{}, "[data-meter-message]":{}};
+  const root={querySelector:key=>nodes[key]};
+  const calls=[],port={setMetronome:mode=>calls.push(mode)};
+  const ui=createCountInPresentation(root);
+  ui.synchronize({},port);
+  ui.selectMetronome("main",port);
+  ui.selectMetronome("bad",port);
+  ui.onMeter(false);
+  assert.equal(nodes["[data-meter-message]"].hidden,false);
+  ui.onMeter(true);
+  assert.equal(nodes["[data-meter-message]"].hidden,true);
+  assert.equal(ui.countInBars(),2);
+  assert.equal(nodes["[data-metronome]"].value,"main");
+  assert.deepEqual(calls,["off","main"]);
+});

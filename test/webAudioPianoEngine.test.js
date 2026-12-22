@@ -787,7 +787,7 @@ test("position listener exceptions cannot break playback scheduling", async () =
   assert.equal(clock.activeCount, 1);
 });
 
-function countingEngine(scoreAudioVoice = null) {
+function countingEngine(scoreAudioVoice = null, bars = 2) {
   const context = makeAudioContext();
   const clock = makeClock();
   const clicks = [], frames = [], positions = [];
@@ -798,7 +798,7 @@ function countingEngine(scoreAudioVoice = null) {
   };
   const engine = createWebAudioPianoEngine({
     audioContextFactory: () => context, sampleBank: makeSampleBank(), clock, scoreAudioVoice,
-    countInBars: () => 2, onCountIn: frame => frames.push(frame),
+    countInBars: () => bars, onCountIn: frame => frames.push(frame),
   });
   engine.subscribePosition(p => positions.push(p));
   return {engine,context,clock,clicks,frames,positions,play:{plan:makePlan(),tempoBpm:120}};
@@ -914,4 +914,206 @@ test("piano and violin share one count-in and one entry despite a late first tim
   clock.tick();
   assert.deepEqual(calls, [["GRAND_PIANO", entry], ["VIOLIN", entry]]);
   engine.dispose();
+});
+
+import { DOMParser } from "@xmldom/xmldom";
+import { compileApproximateMusicXmlPlayback } from "../src/playback/musicXmlApproximatePlayback.js";
+
+function rhythmPlan(bars = 2, change = false) {
+  const data = '<score-partwise><part id="P1">' + Array.from({length:bars}, (_,i) =>
+    '<measure><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+    (i === 0 ? '<sound tempo="120"/>' : change && i === 1 ? '<sound tempo="60"/>' : '') +
+    '<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>' +
+    '<note><rest/><duration>2</duration></note></measure>').join('') + '</part></score-partwise>';
+  return compileApproximateMusicXmlPlayback({packageId:"p",content:{score:{format:"musicxml",data}}},
+    {parser:{parse:xml=>new DOMParser().parseFromString(xml,"application/xml")}});
+}
+
+function advance(f, end, step=.05) {
+  const start = f.context.currentTime;
+  for (let i=1; start+i*step <= end+1e-9; i++) {
+    f.context.currentTime = start+i*step;
+    f.clock.tick();
+  }
+}
+
+test("continuous metronome follows held notes, rests, tempo map and stops at score end", async () => {
+  const f = countingEngine(null,0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(2,true),tempoBpm:120});
+  const start=f.context.sources[0].starts[0][0];
+  advance(f,7);
+  assert.deepEqual(f.clicks.map(c=>Math.round((c.at-start)*1000)),[0,500,1000,1500,2000,3000,4000,5000]);
+  assert.equal(f.positions.at(-1).playing,false);
+  assert.equal(f.clock.activeCount,0);
+});
+
+test("one count-in enters on a single click, pause cancels pending ticks, range is half open", async()=>{
+  const f=countingEngine(null,1),plan=rhythmPlan();
+  f.engine.setMetronome("eighth");
+  await f.engine.play({plan,tempoBpm:120});
+  advance(f,2.1);
+  const start=f.context.sources[0].starts[0][0];
+  assert.equal(f.clicks.filter(c=>Math.abs(c.at-start)<.001).length,1);
+  assert.equal(f.clicks.length,6);
+  f.engine.pause();
+  assert.ok(f.clicks.at(-1).end<f.clicks.at(-1).at);
+  f.clicks.length=0;
+  await f.engine.playRange({plan,tempoBpm:120,startBeat:4,endBeat:8});
+  advance(f,5);
+  assert.equal(f.clicks.length,8);
+  assert.equal(f.clock.activeCount,0);
+});
+
+test("native instrument and clicks share exact loop boundaries even with irregular polling",async()=>{
+  const calls=[];
+  const f=countingEngine({isSupported:()=>true,prepare:async()=>true,scheduleNote:n=>calls.push(n),stopAll(){calls.length=0;}},0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:137,playbackInstrument:"VIOLIN"});
+  f.engine.setMeasureRepeatEnabled(true);
+  const period=240/137;
+  const start=calls[0].startTimeSeconds;
+  advance(f,start+100*period+.08,.047);
+  const heard=f.clicks.filter(c=>c.end>c.at && c.at<=f.context.currentTime);
+  assert.equal(heard.length,401);
+  assert.equal(calls.length,101);
+  for(let i=0;i<=100;i++){
+    assert.ok(Math.abs(calls[i].startTimeSeconds-start-period*i)<.001);
+    assert.ok(Math.abs(heard[i*4].at-calls[i].startTimeSeconds)<.001);
+  }
+  f.engine.dispose();
+  assert.equal(f.clock.activeCount,0);
+});
+
+test("ten minutes stay phase locked without retained past click sources",async()=>{
+  const f=countingEngine(null,0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(300),tempoBpm:120});
+  const first=f.clicks[0].at;
+  advance(f,601);
+  assert.equal(f.clicks.length,1200);
+  assert.ok(f.clicks.every((t,i)=>Math.abs(t.at-first-i/2)<.001 && t.end-t.at<.041));
+});
+
+test("live mode, pause, tempo and a stalled clock never replay old clicks",async()=>{
+  const f=countingEngine(null,0), play={plan:rhythmPlan(),tempoBpm:120};
+  await f.engine.play(play);
+  assert.equal(f.clicks.length,0);
+  f.context.currentTime=.31;
+  f.engine.setMetronome("main");
+  assert.equal(f.clicks.at(-1).at,.5);
+  f.engine.setMetronome("off");
+  assert.equal(f.clicks.at(-1).end,.31);
+  f.engine.setMetronome("eighth");
+  f.context.currentTime=1.11;
+  f.clock.tick();
+  assert.equal(f.clicks.at(-1).at,1.25);
+  assert.equal(f.clicks.length,3);
+  f.engine.pause();
+  f.context.currentTime=2;
+  await f.engine.play(play);
+  f.engine.setTempo(60);
+  advance(f,2.85);
+  const heard=f.clicks.filter(c=>c.end>c.at && c.at>2);
+  assert.equal(heard.length,2);
+  assert.ok(Math.abs(heard[1].at-heard[0].at-.5)<.001);
+});
+
+test("the metronome downbeat is armed with the first chord even across a timer stall",async()=>{
+  const f=countingEngine(null,1);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:120});
+  const start=f.context.sources[0].starts[0][0];
+  f.context.currentTime=start-.28;
+  f.clock.tick();
+  f.context.currentTime=start+.07;
+  f.clock.tick();
+  assert.equal(f.clicks.filter(c=>Math.abs(c.at-start)<.001).length,1);
+});
+
+test("tempo changes do not insert a new delay between upcoming pulses",async()=>{
+  const f=countingEngine(null,0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:120});
+  const start=f.clicks[0].at;
+  f.context.currentTime=start+.25;
+  f.engine.setTempo(60);
+  advance(f,1);
+  assert.ok(Math.abs(f.clicks[1].at-start-.75)<.001);
+});
+
+test("native note near a live tempo edit keeps the same minimum lead as its click",async()=>{
+  const calls=[];
+  const f=countingEngine({isSupported:()=>true,prepare:async()=>true,scheduleNote:n=>calls.push(n),stopAll(){}},0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:120,playbackInstrument:"VIOLIN"});
+  f.context.currentTime=2.047;
+  f.engine.setTempo(90);
+  assert.ok(Math.abs(f.clicks.at(-1).at-calls.at(-1).startTimeSeconds)<.001);
+});
+
+test("between audio polls loop position stays inside the measure when exiting repeat",async()=>{
+  const f=countingEngine(null,0);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:120});
+  f.engine.setMeasureRepeatEnabled(true);
+  const entry=f.context.sources.at(-1).starts[0][0];
+  advance(f,2);
+  f.context.currentTime=entry+2.02;
+  assert.ok(Math.abs(f.engine.getCurrentBeat()-.04)<1e-6);
+  f.engine.setMeasureRepeatEnabled(false);
+  assert.ok(Math.abs(f.engine.getCurrentBeat()-.04)<1e-6);
+});
+
+test("play after natural completion starts a new session with a single timer",async()=>{
+  const f=countingEngine(null,0),play={plan:rhythmPlan(1),tempoBpm:120};
+  f.engine.setMetronome("main");
+  await f.engine.play(play);
+  advance(f,2.5);
+  assert.equal(f.clock.activeCount,0);
+  await f.engine.play(play);
+  assert.equal(f.clock.activeCount,1);
+  assert.equal(f.engine.getCurrentBeat(),0);
+  assert.equal(f.clicks.length,5);
+  assert.equal(f.positions.at(-1).playing,true);
+});
+
+test("resume immediately after a click never brings that click forward into the lead time",async()=>{
+  const f=countingEngine(null,0),play={plan:rhythmPlan(),tempoBpm:120};
+  f.engine.setMetronome("main");
+  await f.engine.play(play);
+  advance(f,.55);
+  f.context.currentTime=.57;
+  f.engine.pause();
+  f.context.currentTime=1.2;
+  await f.engine.play(play);
+  advance(f,1.85);
+  assert.deepEqual(f.clicks.map(c=>Math.round(1000*c.at)),[50,550,1730]);
+});
+
+test("a measure without reliable meter is silent, with automatic recovery at the next bar", async()=>{
+  const f=countingEngine(null,0);
+  const data='<score-partwise><part id="P1"><measure><attributes><divisions>1</divisions></attributes>'+
+    '<note><rest/><duration>4</duration></note></measure><measure><attributes><time><beats>6</beats>'+
+    '<beat-type>8</beat-type></time></attributes><note><pitch><step>A</step><octave>4</octave></pitch>'+
+    '<duration>3</duration></note></measure></part></score-partwise>';
+  const plan=compileApproximateMusicXmlPlayback({packageId:"p",content:{score:{format:"musicxml",data}}},
+    {parser:{parse:xml=>new DOMParser().parseFromString(xml,"application/xml")}});
+  f.engine.setMetronome("main");
+  await f.engine.play({plan,tempoBpm:120});
+  advance(f,4);
+  assert.equal(f.clicks.length,2);
+  assert.ok(Math.abs(f.clicks[1].at-f.clicks[0].at-.75)<.001);
+  assert.equal(f.clicks[0].at,f.context.sources[0].starts[0][0]);
+});
+
+test("a downbeat with count-in and a sample instrument has no extra lead or doubled tick",async()=>{
+  const calls=[];
+  const f=countingEngine({isSupported:()=>true,prepare:async()=>true,scheduleNote:n=>calls.push(n),stopAll(){}},1);
+  f.engine.setMetronome("main");
+  await f.engine.play({plan:rhythmPlan(),tempoBpm:120,playbackInstrument:"VIOLIN"});
+  advance(f,2.1);
+  assert.equal(f.clicks.length,5);
+  assert.equal(f.clicks.at(-1).at,calls[0].startTimeSeconds);
+  f.engine.dispose();
 });

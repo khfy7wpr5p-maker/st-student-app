@@ -129,6 +129,7 @@ const playbackEngine =
   createWebAudioPianoEngine({
     countInBars: countIn.countInBars,
     onCountIn: countIn.onCountIn,
+    onMeter: countIn.onMeter,
     audioContextFactory,
     audioContextSupported,
     sampleBank,

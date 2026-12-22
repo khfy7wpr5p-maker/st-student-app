@@ -107,6 +107,15 @@ function renderPlayback(practice) {
     `;
   }
 
+  const metronome = `
+    <label class="practice-metronome">
+      <span>Metronom</span>
+      <select aria-label="Metronom" data-metronome>
+        <option value="off">Kapalı</option>
+        <option value="main">Ana vuruş</option>
+        <option value="eighth">Sekizlik</option>
+      </select>
+    </label>`;
   const tempo =
     capabilityOf(practice, "tempoChange") ===
     PRACTICE_CAPABILITY_STATES.AVAILABLE
@@ -116,6 +125,7 @@ function renderPlayback(practice) {
           <input
             id="practice-tempo"
             data-practice-tempo
+            aria-describedby="tempo-description"
             type="number"
             min="20"
             max="300"
@@ -124,6 +134,7 @@ function renderPlayback(practice) {
             value="${escapeHtml(tempoValue(practice))}"
           >
           <span class="practice-tempo-unit" aria-hidden="true">BPM</span>
+          <span class="sr-only" id="tempo-description">Dakikadaki dörtlük sayısı</span>
           <button
             type="button"
             class="practice-tempo-apply"
@@ -131,9 +142,10 @@ function renderPlayback(practice) {
             aria-label="Tempoyu uygula"
             title="Tempoyu uygula"
           ><span aria-hidden="true">✓</span></button>
+          ${metronome}
         </div>
       `
-      : "";
+      : metronome;
 
   const repeatChecked =
     practice?.practice?.measureRepeatEnabled === true ? " checked" : "";
@@ -184,6 +196,7 @@ function renderPlayback(practice) {
         </div>
         ${tempo}
       </div>
+      <small data-meter-message role="status" hidden></small>
       <div class="practice-options">
         ${repeat}
         <div class="count-in">

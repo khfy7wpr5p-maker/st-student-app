@@ -65,3 +65,33 @@ test("simple, compound and ungrouped meters do not infer unsupported accents", (
     if (meter === "9/8") assert.ok(lead.ticks.slice(1).every(t => t.accent === 0));
   }
 });
+
+test("continuous clicks follow meter, not note attacks or measure duration", async () => {
+  const { metronomeTicks } = await import("../src/playback/musicXmlMeter.js");
+  const s = score(measure("3/4",6)+measure("6/8",6)+measure("12/8",12)+
+    measure("2+2+2+3/8",9)+measure("9/8",9)+measure("2/2",8)+measure("4/4",8));
+  const ticks = (i, mode="main") => metronomeTicks(s,i,mode).map(t=>[t.offset,t.accent]);
+  assert.deepEqual(ticks(0),[[0,2],[1,1],[2,1]]);
+  assert.deepEqual(ticks(1),[[0,2],[1.5,1]]);
+  assert.deepEqual(ticks(1,"eighth"),[[0,2],[.5,0],[1,0],[1.5,1],[2,0],[2.5,0]]);
+  assert.deepEqual(ticks(2),[[0,2],[1.5,1],[3,1],[4.5,1]]);
+  assert.deepEqual(ticks(3),[[0,2],[1,1],[2,1],[3,1]]);
+  assert.deepEqual(ticks(4).map(t=>t[1]),[2,0,0,0,0,0,0,0,0]);
+  assert.deepEqual(ticks(5),[[0,2],[2,1]]);
+  assert.deepEqual(ticks(6),[[0,2],[1,0],[2,1],[3,0]]);
+  assert.deepEqual(ticks(6,"off"),[]);
+  const pickup=score(measure("4/4",1,'implicit="yes" number="0"')+measure("",8));
+  assert.deepEqual(metronomeTicks(pickup,0,"main"),[]);
+  assert.deepEqual(metronomeTicks(pickup,0,"eighth").map(t=>[t.offset,t.accent]),[[0,0]]);
+  assert.deepEqual(metronomeTicks(score(measure("",8)),0,"main"),[]);
+  assert.deepEqual(metronomeTicks(score(measure("3/4",6),measure("6/8",6)),0,"main"),[]);
+});
+
+test("written dotted tempo is converted once and explicit sound tempo wins", () => {
+  const mark = '<direction><direction-type><metronome><beat-unit>quarter</beat-unit><beat-unit-dot/><per-minute>60</per-minute></metronome></direction-type></direction>';
+  const xml = measure("6/8",6).replace("<note>",mark+"<note>");
+  assert.equal(score(xml).referenceTempoBpm,90);
+  assert.equal(score(xml.replace("</direction>",'<sound tempo="80"/></direction>')).referenceTempoBpm,80);
+  assert.equal(score(xml.replace("<direction>",'<sound tempo="78"/><direction>')).referenceTempoBpm,78);
+  assert.equal(score(xml.replace("60</per-minute>","60-70</per-minute>")).referenceTempoBpm,120);
+});

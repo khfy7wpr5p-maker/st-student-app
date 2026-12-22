@@ -1,3 +1,4 @@
+import { createMetronome } from "./metronome.js";
 import { countInPlan } from "./countInPlan.js";
 import { scheduleCountIn } from "./countInAudio.js";
 
@@ -137,7 +138,11 @@ export function createWebAudioPianoEngine({
   clock = globalThis,
   countInBars = () => 0,
   onCountIn = () => {},
+  onMeter = null,
 } = {}) {
+  const metronome = createMetronome(onMeter, () =>
+    usesScoreAudioVoice(currentPlaybackInstrument) ? SCORE_AUDIO_MIN_LEAD_SECONDS : 0);
+  let loopWindows = null;
   let context = null;
   let masterGain = null;
   let currentPlan = null;
@@ -218,6 +223,8 @@ export function createWebAudioPianoEngine({
   }
 
   function stopSources() {
+    metronome.cancel(context?.currentTime ?? 0);
+    loopWindows = null;
     preparation?.cancel();
     preparation = null;
     schedulingEpoch += 1;
@@ -244,6 +251,13 @@ export function createWebAudioPianoEngine({
 
     if (!playing || context === null) {
       return pausedBeat;
+    }
+
+    if (loopWindows && context.currentTime >= anchorTime) {
+      const { origin, period, startSeconds } = loopWindows;
+      const elapsed = context.currentTime - origin;
+      const phase = Math.max(0, elapsed - Math.floor((elapsed + 1e-9) / period) * period);
+      return secondsToBeat(currentPlan, startSeconds + phase, selectedTempoBpm);
     }
 
     const anchorSeconds = beatToSeconds(
@@ -357,7 +371,7 @@ export function createWebAudioPianoEngine({
   function reanchor(beat) {
     anchorBeat = beat;
     pausedBeat = beat;
-    anchorTime = context.currentTime;
+    anchorTime = context.currentTime + (metronome.enabled ? SCORE_AUDIO_MIN_LEAD_SECONDS : 0);
     scheduled = new Set();
   }
 
@@ -391,16 +405,16 @@ export function createWebAudioPianoEngine({
     );
   }
 
-  function scheduleSource(note, index, now, startBeat, duration) {
+  function scheduleSource(note, index, now, startBeat, duration, target = beatWhen(startBeat), seen = scheduled, cycle = 0) {
     const instrumentId = instrumentFor(note, currentPlaybackInstrument, currentPartInstruments);
     const when = usesScoreAudioVoice(instrumentId)
-      ? Math.max(now + SCORE_AUDIO_MIN_LEAD_SECONDS, beatWhen(startBeat))
-      : Math.max(now, beatWhen(startBeat));
+      ? Math.max(now + SCORE_AUDIO_MIN_LEAD_SECONDS, target)
+      : Math.max(now, target);
     const end = when + duration;
     if (usesScoreAudioVoice(instrumentId)) {
       scoreAudioVoice.scheduleNote({
         requestId:
-          `${currentPlan.packageId}:${generation}:${schedulingEpoch}:${index}:${startBeat}`,
+          `${currentPlan.packageId}:${generation}:${schedulingEpoch}:${cycle}:${index}:${startBeat}`,
         sourceRevisionId:
           currentSourceRevisionId ?? currentPlan.packageId,
         instrumentId,
@@ -409,7 +423,7 @@ export function createWebAudioPianoEngine({
         startTimeSeconds: when,
         durationSeconds: duration,
       });
-      scheduled.add(index);
+      seen.add(index);
       return;
     }
     const resolved = sampleBank.resolveMidi(note.midi);
@@ -435,8 +449,9 @@ export function createWebAudioPianoEngine({
 
     source.start(when);
     source.stop(end);
+    source.onended = () => activeSources.delete(source);
     activeSources.add(source);
-    scheduled.add(index);
+    seen.add(index);
   }
 
   function scheduleNote(note, index, now) {
@@ -493,6 +508,46 @@ export function createWebAudioPianoEngine({
     return true;
   }
 
+  // Keep loop boundaries on the original timeline, including when a timer wakes
+  // after the downbeat. Queue the next iteration before crossing the boundary.
+  function scheduleLoop(repeat, now, horizon) {
+    const { startBeat, endBeat } = repeat;
+    const period = durationBetweenBeats(startBeat, endBeat);
+    if (!Number.isFinite(period) || period <= 0) return;
+    loopWindows ??= {
+      origin: beatWhen(startBeat),
+      period,
+      startSeconds: beatToSeconds(currentPlan, startBeat, selectedTempoBpm),
+      initialBeat: anchorBeat,
+      seen: new Map([[0, scheduled]]),
+    };
+    const { origin, seen } = loopWindows;
+    const cycle = Math.max(0, Math.floor((now - origin + 1e-9) / period));
+    if (cycle > 0) {
+      anchorTime = origin + cycle * period;
+      anchorBeat = startBeat;
+    }
+    for (const id of seen.keys()) if (id < cycle) seen.delete(id);
+    // Bound work even for a malformed near-zero duration.
+    for (let id = cycle; id < cycle + 16 && origin + id * period <= horizon + 1e-9; id++) {
+      const whenAt = beat => origin + id * period + durationBetweenBeats(startBeat, beat);
+      if (!seen.has(id)) seen.set(id, new Set());
+      const queued = seen.get(id);
+      const from = id === 0 ? Math.max(loopWindows.initialBeat, startBeat) : startBeat;
+      metronome.window(context, currentPlan, from, whenAt, now, horizon, endBeat, repeat, id > cycle);
+      for (let i = 0; i < currentPlan.notes.length; i++) {
+        const note = currentPlan.notes[i];
+        if (note.startBeat >= endBeat) break;
+        if (note.startBeat < from || queued.has(i)) continue;
+        const when = whenAt(note.startBeat);
+        if (when > horizon) break;
+        if (when < now - 1e-8) continue;
+        const duration = durationBetweenBeats(note.startBeat, Math.min(endBeat, note.startBeat + note.durationBeats));
+        scheduleSource(note, i, now, note.startBeat, duration, when, queued, id);
+      }
+    }
+  }
+
   function scheduleWindow() {
     if (
       !playing ||
@@ -520,6 +575,23 @@ export function createWebAudioPianoEngine({
 
     const repeat = activeRange === null ? repeatMeasure() : null;
 
+    if (repeat && (metronome.enabled || loopWindows)) {
+      scheduleLoop(repeat, now, horizon);
+      if (!preparation) publishPosition();
+      return;
+    }
+    if (metronome.enabled) {
+      const end = activeRange?.endBeat ?? scoreEndBeat(currentPlan);
+      if (beat >= end - 1e-9) {
+        pausedBeat = end;
+        playing = false;
+        clearScheduler();
+        metronome.cancel(now);
+        publishPosition();
+        return;
+      }
+      metronome.window(context, currentPlan, beat, beatWhen, now, horizon, end);
+    }
     if (repeat !== null && beat >= repeat.endBeat - 1e-9) {
       stopSources();
       reanchor(repeat.startBeat);
@@ -565,7 +637,8 @@ export function createWebAudioPianoEngine({
       const when = noteWhen(note);
 
       if (when > horizon) {
-        continue;
+        // Validated playback plans are ordered by onset.
+        break;
       }
 
       scheduleNote(note, index, now);
@@ -575,12 +648,19 @@ export function createWebAudioPianoEngine({
   }
 
   function ensureScheduler() {
-    if (schedulerId === null) {
+    if (playing && schedulerId === null) {
       schedulerId = clock.setInterval?.(
         scheduleWindow,
         LOOKAHEAD_MS,
       ) ?? null;
     }
+  }
+
+  function armEntryClick() {
+    if (!metronome.enabled) return;
+    const entry = currentPlan.measures[containingMeasureIndex(anchorBeat)];
+    if (entry) metronome.window(context, currentPlan, anchorBeat, beatWhen,
+      context.currentTime, anchorTime, entry.endBeat, entry, true);
   }
 
   function scheduleEntry() {
@@ -599,7 +679,7 @@ export function createWebAudioPianoEngine({
     }
   }
 
-  function startAt(beat, withCountIn = false) {
+  function startAt(beat, withCountIn = false, changingTempo = false) {
     anchorBeat = Math.max(0, beat);
     pausedBeat = anchorBeat;
     const bpm = tempoAtBeat(currentPlan, anchorBeat) * selectedTempoBpm / currentPlan.referenceTempoBpm;
@@ -607,10 +687,14 @@ export function createWebAudioPianoEngine({
       ? countInPlan(currentPlan, containingMeasureIndex(anchorBeat), countInBars(), bpm)
       : null;
     preparation = lead ? scheduleCountIn(context, lead, onCountIn) : null;
-    anchorTime = preparation?.entry ?? context.currentTime;
+    const leadTime = metronome.enabled && !changingTempo ? .05 : 0;
+    anchorTime = preparation?.entry ?? (context.currentTime + leadTime);
     playing = true;
     scheduled = new Set();
-    if (preparation) scheduleEntry();
+    if (preparation) {
+      scheduleEntry();
+      armEntryClick();
+    }
     scheduleWindow();
     ensureScheduler();
   }
@@ -730,6 +814,10 @@ export function createWebAudioPianoEngine({
         return;
       }
 
+      if (pausedBeat >= scoreEndBeat(plan) - 1e-9) {
+        pausedBeat = repeatMeasure()?.startBeat ?? 0;
+        needsCountIn = true;
+      }
       selectedTempoBpm = tempoBpm;
       startAt(pausedBeat, needsCountIn);
       needsCountIn = false;
@@ -847,6 +935,12 @@ export function createWebAudioPianoEngine({
       needsCountIn = false;
     },
 
+    setMetronome(mode) {
+      if (!metronome.select(mode, context?.currentTime ?? 0) || !playing) return;
+      if (preparation && context.currentTime < anchorTime) armEntryClick();
+      scheduleWindow();
+    },
+
     setTempo(bpm) {
       if (!validTempo(bpm) || currentPlan === null) {
         throw new TypeError("tempo out of range");
@@ -863,7 +957,7 @@ export function createWebAudioPianoEngine({
       stopSources();
       selectedTempoBpm = bpm;
       pausedBeat = beat;
-      startAt(beat, countAgain);
+      startAt(beat, countAgain, true);
     },
 
     setMeasureRepeatEnabled(enabled) {

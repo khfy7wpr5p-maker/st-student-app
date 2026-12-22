@@ -1,17 +1,33 @@
 import { countInPlan } from "../playback/countInPlan.js";
 
 const preferenceKey = "st.practice.count-in.v1";
+const metronomeKey = "st.practice.metronome.v1";
+const modes = ["off", "main", "eighth"];
 const choices = ["0", "1", "2", "4"];
 
 export function createCountInPresentation(root) {
   let bars = 2;
+  let mode = "off";
+  let meter = null;
   try {
     const raw = globalThis.localStorage.getItem(preferenceKey);
     if (choices.includes(raw)) bars = Number(raw);
+    const savedMode = globalThis.localStorage.getItem(metronomeKey);
+    if (modes.includes(savedMode)) mode = savedMode;
   } catch { /* Private browsing may disable storage. */ }
 
   let frame = null;
   let preview = "";
+  function refreshMetronome() {
+    const choice = root.querySelector("[data-metronome]");
+    if (!choice) return;
+    choice.value = mode;
+    const message = root.querySelector("[data-meter-message]");
+    if (!message) return;
+    message.hidden = mode === "off" || meter !== false;
+    message.textContent = message.hidden ? "" : "Bu bölümde metronom kullanılamıyor.";
+  }
+
   function refresh() {
     const select = root.querySelector("[data-count-bars]");
     if (!select) return;
@@ -34,6 +50,8 @@ export function createCountInPresentation(root) {
 
   function synchronize(controller, playbackPort) {
     if (!root.querySelector("[data-count-bars]")) return;
+    playbackPort?.setMetronome?.(mode);
+    refreshMetronome();
     preview = "";
     try {
       const pkg = controller.getScoreFollowSource()?.pkg;
@@ -54,6 +72,17 @@ export function createCountInPresentation(root) {
 
   return {
     countInBars: () => bars,
+    onMeter(value) {
+      meter = value;
+      refreshMetronome();
+    },
+    selectMetronome(value, playbackPort) {
+      if (!modes.includes(value)) return;
+      mode = value;
+      try { globalThis.localStorage.setItem(metronomeKey, mode); } catch { /* Session only. */ }
+      playbackPort?.setMetronome?.(mode);
+      refreshMetronome();
+    },
     onCountIn(value) {
       frame = value;
       refresh();

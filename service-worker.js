@@ -1,5 +1,5 @@
 const CACHE_NAME = "st-student-shell-v18";
-const SHELL_CACHE_NAME = "st-student-shell-v54";
+const SHELL_CACHE_NAME = "st-student-shell-v55";
 const SAMPLE_CACHE_NAME = "st-student-samples-v1";
 const SAMPLE_CACHE_LIMIT = 96;
 const ACTIVE_CACHE_NAMES = new Set([
@@ -83,6 +83,7 @@ const SHELL_ASSETS = Object.freeze([
   "./vendor/st-violin-learning/src/index.js",
   "./src/playback/playbackPlan.js",
   "./src/playback/musicXmlMeter.js",
+  "./src/playback/metronome.js",
   "./src/playback/countInPlan.js",
   "./src/playback/countInAudio.js",
   "./src/playback/musicXmlPlaybackDom.js",

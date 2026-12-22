@@ -22,7 +22,7 @@ function requestKey(request) {
   return request.url;
 }
 
-test("installed stale v20–v53 shells migrate atomically to v54 and reopen offline", async () => {
+test("installed stale v20–v54 shells migrate atomically to v55 and reopen offline", async () => {
   const source = await readFile(
     new URL("../service-worker.js", import.meta.url),
     "utf8",
@@ -176,6 +176,8 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     [53, "src/ui/piece-workspace-fusion.css", "before-fixed-desktop-dock"],
     [53, "src/practice/scoreFollowCoordinator.js", "before-transport-state"],
     [53, "src/ui/mountStudentApp.js", "before-scroll-binding"],
+    [54, "src/playback/webAudioPianoEngine.js", "before-continuous-clicks"],
+    [54, "src/ui/renderPracticeWorkspace.js", "before-metronome-control"],
   ];
   for (const [version, asset, body] of staleShellFixtures) {
     entriesFor(`st-student-shell-v${version}`).set(
@@ -258,18 +260,18 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
   await installPromise;
 
   assert.equal(skipWaitingCalls, 1);
-  for (const [version, asset, body] of staleShellFixtures.filter(([version]) => version === 53)) {
+  for (const [version, asset, body] of staleShellFixtures.filter(([version]) => version >= 53)) {
     const url = new URL(asset, SCOPE).href;
     assert.equal(entriesFor(`st-student-shell-v${version}`).get(url)?.body,
-      body, "install preserves the active v53 score view until activation");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
-      `current:${url}`, "new shell contains the updated playback follow and layout");
+      body, "install preserves the active score view until activation");
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
+      `current:${url}`, "new shell contains the updated playback and layout");
   }
   for (const [version, asset, body] of staleShellFixtures.filter(([version]) => version === 50)) {
     const url = new URL(asset, SCOPE).href;
     assert.equal(entriesFor(`st-student-shell-v${version}`).get(url)?.body,
       body, "install preserves active v50 chord/index bytes until activation");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
       asset === "index.html" ? "account-presence-usage-shell" : `current:${url}`,
       "new shell contains the realistic chord presentation");
   }
@@ -278,34 +280,34 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     const url = new URL(asset, SCOPE).href;
     assert.equal(entriesFor(`st-student-shell-v${version}`).get(url)?.body,
       body, "install preserves the active v49 violin view until activation");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
       `current:${url}`, "new shell contains the realistic violin view");
   }
   for (const [version, asset, body] of staleShellFixtures.filter(([version]) => version === 42)) {
     const url = new URL(asset, SCOPE).href;
     assert.equal(entriesFor(`st-student-shell-v${version}`).get(url)?.body,
       body, "install preserves the active v42 modules");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
       `current:${url}`, "new shell contains the promise-handling fixes");
   }
   for (const [version, asset, body] of staleShellFixtures.filter(([version]) => version === 43)) {
     const url = new URL(asset, SCOPE).href;
     assert.equal(entriesFor(`st-student-shell-v${version}`).get(url)?.body,
       body, "installation preserves active v43 bytes");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
       `current:${url}`, "new shell contains the violin board update");
   }
   assert.equal(entriesFor("st-student-shell-v41").get("https://student.example/src/ui/main.js")?.body,
     "bootstrap-with-unhandled-render-promises", "install preserves active v41 bootstrap bytes");
   assert.equal(entriesFor("st-student-shell-v32").get("https://student.example/src/ui/main.js")?.body,
     "bootstrap-before-background-audio-initialization", "install preserves active bootstrap bytes");
-  assert.equal(entriesFor("st-student-shell-v54").get("https://student.example/src/ui/main.js")?.body,
+  assert.equal(entriesFor("st-student-shell-v55").get("https://student.example/src/ui/main.js")?.body,
     "current:https://student.example/src/ui/main.js", "new shell contains the nonblocking bootstrap");
   for (const module of ["scoreFollowCoordinator.js", "notationAdapter.js"]) {
     const url = `https://student.example/src/practice/${module}`;
     assert.equal(entriesFor("st-student-shell-v31").get(url)?.body,
       "before-follow-startup-recovery", "installation preserves the active v31 modules");
-    assert.equal(entriesFor("st-student-shell-v54").get(url)?.body,
+    assert.equal(entriesFor("st-student-shell-v55").get(url)?.body,
       `current:${url}`, "new shell contains recovery modules");
   }
   assert.equal(
@@ -314,7 +316,7 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     "install must not overwrite bytes still used by the previous worker",
   );
   assert.equal(
-    entriesFor("st-student-shell-v54").get("https://student.example/src/practice/scoreFollowIndex.js").body,
+    entriesFor("st-student-shell-v55").get("https://student.example/src/practice/scoreFollowIndex.js").body,
     "current:https://student.example/src/practice/scoreFollowIndex.js",
   );
   assert.equal(
@@ -324,7 +326,7 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     "account-invite-shell-without-presence-usage",
   );
   assert.equal(
-    entriesFor("st-student-shell-v54")
+    entriesFor("st-student-shell-v55")
       .get("https://student.example/index.html")
       .body,
     "account-presence-usage-shell",
@@ -351,7 +353,7 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     "src/account/accountLifecycleCoordinator.js",
   ]) {
     assert.equal(
-      entriesFor("st-student-shell-v54").has(
+      entriesFor("st-student-shell-v55").has(
         `https://student.example/${asset}`,
       ),
       true,
@@ -369,7 +371,7 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
   assert.equal(entriesFor('st-student-samples-v1').get(oldViolinUrl)?.body, 'cached-v47-p-violin');
   for (const name of ['audioCalibration.js', 'musicXmlDynamics.js']) {
     const key = new URL('src/playback/' + name, SCOPE).href;
-    assert.equal(entriesFor('st-student-shell-v54').get(key)?.body, 'current:' + key);
+    assert.equal(entriesFor('st-student-shell-v55').get(key)?.body, 'current:' + key);
   }
   let oldViolinResponse;
   listeners.get('fetch')({request:{url:oldViolinUrl,method:'GET'}, respondWith(p){oldViolinResponse=p;}});
@@ -412,27 +414,29 @@ test("installed stale v20–v53 shells migrate atomically to v54 and reopen offl
     "st-student-shell-v51",
     "st-student-shell-v52",
     "st-student-shell-v53",
+    "st-student-shell-v54",
   ]);
   assert.equal(cacheEntries.has("st-student-shell-v51"), false);
   assert.equal(cacheEntries.has("st-student-shell-v52"), false);
   assert.equal(cacheEntries.has("st-student-shell-v53"), false);
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/ui/passwordRecovery.js"));
-  for (const module of ["ui/countInPresentation", "playback/countInAudio", "playback/countInPlan", "playback/musicXmlMeter"]) {
-    assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/" + module + ".js"));
+  assert.equal(cacheEntries.has("st-student-shell-v54"), false);
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/ui/passwordRecovery.js"));
+  for (const module of ["ui/countInPresentation", "playback/countInAudio", "playback/countInPlan", "playback/musicXmlMeter", "playback/metronome"]) {
+    assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/" + module + ".js"));
   }
   assert.equal(cacheEntries.has("st-student-shell-v43"), false);
   assert.equal(cacheEntries.has("st-student-shell-v44"), false);
   assert.equal(cacheEntries.has("st-student-shell-v45"), false);
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/ui/violinDockPresentation.js"));
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/playback/playbackPartRouting.js"));
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/playback/declaredPartInstruments.js"));
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/ui/violinDockPresentation.js"));
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/playback/playbackPartRouting.js"));
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/playback/declaredPartInstruments.js"));
   assert.equal(cacheEntries.has("st-student-shell-v42"), false);
   assert.equal(cacheEntries.has("st-student-shell-v41"), false);
   assert.equal(cacheEntries.has("st-student-shell-v40"), false);
   assert.equal(cacheEntries.has("st-student-shell-v39"), false);
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/practice/notationCursorProjection.js"));
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/practice/notationCursorProjection.js"));
   assert.equal(cacheEntries.has("st-student-shell-v35"), false);
-  assert.ok(entriesFor("st-student-shell-v54").has("https://student.example/src/assets/pool-fusion-music.svg"));
+  assert.ok(entriesFor("st-student-shell-v55").has("https://student.example/src/assets/pool-fusion-music.svg"));
   assert.equal(claimCalls, 1);
   assert.equal(cacheEntries.has("st-student-shell-v20"), false);
   assert.equal(cacheEntries.has("st-student-shell-v21"), false);

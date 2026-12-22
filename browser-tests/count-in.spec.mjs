@@ -76,6 +76,32 @@ test("student can prepare, cancel and enter on the downbeat at mobile width", { 
     await button("Baştan").click();
     await page.waitForFunction(() => proof.notes.length > 0);
     assert.equal(await page.evaluate(()=>proof.ticks.length),4);
+    const metronome = page.getByRole("combobox", {name:"Metronom", exact:true});
+    assert.equal(await metronome.inputValue(),"off");
+    await button("Duraklat").click();
+    await metronome.selectOption("eighth");
+    assert.equal(await bars.inputValue(),"off");
+    for (const [width,height] of [[320,568],[568,320],[768,1024],[1366,768],[360,740]]) {
+      await page.setViewportSize({width,height});
+      const b=await metronome.boundingBox();
+      assert.ok(b.width>=44 && b.height>=44 && b.x>=0 && b.x+b.width<=width+1 && b.y+b.height<=height+1,
+        JSON.stringify({width,height,b}));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await page.evaluate(() => {proof.ticks.length = proof.notes.length = 0;});
+    await button("Baştan").click();
+    await page.waitForFunction(()=>proof.ticks.length >= 3 && proof.notes.length >= 2);
+    const pulse=await page.evaluate(()=>proof);
+    assert.ok(Math.abs(pulse.ticks[0]-pulse.notes[0].start)<.01);
+    assert.ok(Math.abs(pulse.ticks[1]-pulse.ticks[0]-.5)<.01);
+    assert.ok(Math.abs(pulse.ticks[2]-pulse.notes[1].start)<.01);
+    await metronome.selectOption("off");
+    const before = await page.evaluate(()=>proof.ticks.length);
+    await page.waitForFunction(()=>proof.notes.length>=3);
+    assert.equal(await page.evaluate(()=>proof.ticks.length),before);
+    await metronome.selectOption("main");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("st.practice.metronome.v1")),"main");
+    await button("Duraklat").click();
     assert.deepEqual(errors,[]);
   } finally {
     await browser?.close();
