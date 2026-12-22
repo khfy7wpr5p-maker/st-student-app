@@ -541,12 +541,14 @@ export function compileApproximateMusicXmlPlayback(
   const rawTempoEvents = [];
   const rawExpressions = [];
   const measures = [];
+  const alignedBars = [];
   let globalBeat = 0;
   let tempoOrder = 0;
   const nextTempoOrder = () => tempoOrder++;
 
   for (let measureIndex = 0; measureIndex < measureCount; measureIndex += 1) {
     let measureDuration = 0;
+    let aligned = true;
     const measureNotes = [];
     const measureTempos = [];
 
@@ -554,6 +556,7 @@ export function compileApproximateMusicXmlPlayback(
       const measure = part.measures[measureIndex];
 
       if (measure === undefined) {
+        aligned = false;
         continue;
       }
 
@@ -568,6 +571,9 @@ export function compileApproximateMusicXmlPlayback(
         return null;
       }
 
+      if (part !== parts[0] && Math.abs(measureDuration - compiled.durationBeats) > EPSILON) {
+        aligned = false;
+      }
       measureDuration = Math.max(
         measureDuration,
         compiled.durationBeats,
@@ -596,6 +602,7 @@ export function compileApproximateMusicXmlPlayback(
       return null;
     }
 
+    alignedBars.push(aligned);
     measures.push({
       index: measureIndex,
       startBeat: globalBeat,
@@ -648,7 +655,7 @@ export function compileApproximateMusicXmlPlayback(
         allowedQuality: PLAYBACK_QUALITIES.APPROXIMATE,
       },
     );
-    return attachMeters(plan, parts);
+    return attachMeters(plan, parts, alignedBars);
   } catch {
     return null;
   }
